@@ -22,7 +22,6 @@
                 historyPanel: get('HistoryPanel'),
                 open: get('HistoryLink'),
                 preset: get('HistoryPreset'),
-                frequency: get('HistoryFrequency'),
                 version: get('HistoryVersion'),
                 refresh: get('HistoryRefresh'),
                 page: get('HistoryPage'),
@@ -42,7 +41,6 @@
             this.restoring = false;
             this.pendingScroll = null;
             this.el.hint.textContent = '名单为所选历史版本，图表为最新完整行情，不按版本日期截断。';
-            this.options(this.el.frequency, [{value: '', label: '全部周期'}, ...Object.entries(PERIODS).map(([value, label]) => ({value, label}))], this.state.frequency);
             this.bind();
             const requested = new URLSearchParams(window.location.search).get('screener_mode');
             const stored = this.read('screener:mode');
@@ -62,7 +60,7 @@
             const scroll = Number(values.scrollTop);
             return {
                 presetId: number(values.presetId),
-                frequency: Object.keys(PERIODS).includes(values.frequency) ? values.frequency : '',
+                frequency: '', // Derived from the selected preset, never from an independent cached/URL filter.
                 runId: number(values.runId),
                 view: Object.keys(VIEWS).includes(values.view) ? values.view : 'results',
                 offset: 0,
@@ -114,8 +112,8 @@
                 (mode === 'history' ? this.el.historyTab : this.el.realtimeTab).focus();
                 return this.activate(mode);
             });
-            for (const key of ['preset', 'frequency']) this.el[key].addEventListener('change', () => {
-                Object.assign(this.state, {presetId: number(this.el.preset.value), frequency: this.el.frequency.value, runId: 0, offset: 0, view: 'results', scrollTop: 0});
+            this.el.preset.addEventListener('change', () => {
+                Object.assign(this.state, {presetId: number(this.el.preset.value), frequency: '', runId: 0, offset: 0, view: 'results', scrollTop: 0});
                 return this.refresh();
             });
             this.el.version.addEventListener('change', () => {
@@ -152,7 +150,7 @@
 
         setBusy(busy) {
             this.busy = busy;
-            for (const element of [this.el.preset, this.el.frequency, this.el.refresh]) element.disabled = busy;
+            for (const element of [this.el.preset, this.el.refresh]) element.disabled = busy;
             this.el.version.disabled = busy || (!this.runs.length && !this.detail);
             for (const [key, button] of Object.entries(this.views)) {
                 button.disabled = busy || !this.detail || (key !== 'results' && !this.detail.comparison_available);
@@ -177,9 +175,13 @@
                     if (token !== this.token) return;
                     if (this.state.presetId && !metadata.presets.some(item => item.id === this.state.presetId)) Object.assign(this.state, {presetId: 0, runId: 0, offset: 0, scrollTop: 0});
                     this.options(this.el.preset, [{value: 0, label: '全部方案'}, ...metadata.presets.map(item => ({value: item.id, label: item.name}))], this.state.presetId);
-                    this.el.frequency.value = this.state.frequency;
+                    const selectedPreset = metadata.presets.find(item => item.id === this.state.presetId);
+                    const frequency = selectedPreset?.filters?.frequency;
+                    this.state.frequency = Object.keys(PERIODS).includes(frequency) ? frequency : '';
                     const listURL = '/api/v1/test_api/stock_screener/runs?' + new URLSearchParams({preset_id: this.state.presetId, frequency: this.state.frequency, limit: HISTORY_LIMIT, offset: 0});
-                    const listing = await this.request(listURL, {cache: 'no-store'});
+                    const listing = selectedPreset && !this.state.frequency
+                        ? {total: 0, runs: []}
+                        : await this.request(listURL, {cache: 'no-store'});
                     if (token !== this.token) return;
                     this.runs = listing.runs.slice(0, HISTORY_LIMIT); this.total = listing.total;
                     this.options(this.el.version, this.runs.length ? this.runs.map(item => ({value: item.id, label: this.versionLabel(item)})) : [{value: 0, label: '暂无已保存版本'}], this.state.runId);
@@ -191,7 +193,10 @@
                     if (expiredVersion) Object.assign(this.state, {view: 'results', scrollTop: 0});
                 }
                 if (!this.state.runId) {
-                    this.status('暂无已保存版本，完整数据更新后自动留档。'); this.store(); return;
+                    this.status(this.state.presetId && !this.state.frequency
+                        ? '该方案未设置日/周/月/季/年固定周期，暂无对应历史结果。'
+                        : '暂无已保存版本，完整数据更新后自动留档。');
+                    this.store(); return;
                 }
                 const detail = await this.request('/api/v1/test_api/stock_screener/runs/' + this.state.runId, {cache: 'no-store'});
                 if (token !== this.token) return;

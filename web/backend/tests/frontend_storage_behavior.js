@@ -52,7 +52,7 @@ function history(h) {
     vm.runInContext(historyCode,h.scope);
     const row={code:'AAA',display_name:'Fixture',market:'cn',asset_class:'stock'};
     const detail={id:3,preset_id:1,preset_name:'Fixture',frequency:'1day',version_date:'2026-11-20',previous_version:'2026-11-19',comparison_available:true,count:1,results:[row],added:[],removed:[],retained:[row]};
-    const request=async url=>url.endsWith('/presets')?{presets:[{id:1,name:'Fixture'}]}:url.includes('/runs?')?{total:1,runs:[detail]}:detail;
+    const request=async url=>url.endsWith('/presets')?{presets:[{id:1,name:'Fixture',filters:{frequency:'1day'}}]}:url.includes('/runs?')?{total:1,runs:[detail]}:detail;
     const construct=()=>new window.ScreenerHistory({request,storage:h.storage,getChartContext:()=>({symbol:'AAA',market:'cn',asset_class:'stock',frequency:'1day'}),getPresetId:()=>1});
     return {construct,elements};
 }

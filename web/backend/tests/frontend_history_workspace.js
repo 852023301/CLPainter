@@ -5,7 +5,8 @@ const path=require('node:path');
 const vm=require('node:vm');
 const {installStorage}=require('./frontend_storage_harness.js');
 const html=fs.readFileSync(process.argv[2],'utf8');
-const ids=['screenerPanel','screenerRealtimeTab','screenerHistoryTab','screenerRealtimePanel','screenerHistoryPanel','screenerHistoryLink','screenerHistoryPreset','screenerHistoryFrequency','screenerHistoryVersion','screenerHistoryRefresh','screenerHistoryPage','screenerHistoryStatus','screenerHistoryChartHint','screenerHistorySummary','screenerHistoryResults','screenerHistoryViewResults','screenerHistoryViewAdded','screenerHistoryViewRemoved','screenerHistoryViewRetained','screenerExpand'];
+assert(!html.includes('id="screenerHistoryFrequency"'),'History period must be derived from the selected preset, not a separate control');
+const ids=['screenerPanel','screenerRealtimeTab','screenerHistoryTab','screenerRealtimePanel','screenerHistoryPanel','screenerHistoryLink','screenerHistoryPreset','screenerHistoryVersion','screenerHistoryRefresh','screenerHistoryPage','screenerHistoryStatus','screenerHistoryChartHint','screenerHistorySummary','screenerHistoryResults','screenerHistoryViewResults','screenerHistoryViewAdded','screenerHistoryViewRemoved','screenerHistoryViewRetained','screenerExpand'];
 for(const id of ids) assert(html.includes('id="'+id+'"'),'Missing workspace control '+id);
 const script=fs.readFileSync(path.join(path.dirname(process.argv[2]),'../static/js/screener-history.js'),'utf8');
 class Element {
@@ -29,11 +30,16 @@ const detail1={...detail3,id:1,version_date:'2026-11-19',previous_version:null,c
 const clone=value=>JSON.parse(JSON.stringify(value));
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 function server(){
- const data={details:{1:detail1,3:detail3},requests:[],failDetail:false,hold:false};
+ const data={presets:[{id:1,name:'Example',filters:{frequency:'1day'}}],details:{1:detail1,3:detail3},requests:[],failDetail:false,hold:false};
  data.request=async url=>{
   data.requests.push(url);const parsed=new URL(url,'http://local');
-  if(parsed.pathname.endsWith('/presets'))return {presets:[{id:1,name:'Example'}]};
-  if(parsed.pathname.endsWith('/runs'))return data.listOverride?data.listOverride(parsed.searchParams):{total:Object.keys(data.details).length,runs:Object.values(data.details).sort((a,b)=>b.id-a.id).map(({results,added,removed,retained,...meta})=>clone(meta))};
+  if(parsed.pathname.endsWith('/presets'))return {presets:clone(data.presets)};
+  if(parsed.pathname.endsWith('/runs')){
+   if(data.listOverride)return data.listOverride(parsed.searchParams);
+   const preset=Number(parsed.searchParams.get('preset_id')),frequency=parsed.searchParams.get('frequency');
+   const rows=Object.values(data.details).filter(item=>(!preset||item.preset_id===preset)&&(!frequency||item.frequency===frequency)).sort((a,b)=>b.version_date.localeCompare(a.version_date)||b.id-a.id);
+   return {total:rows.length,runs:rows.slice(0,Number(parsed.searchParams.get('limit'))||50).map(({results,added,removed,retained,...meta})=>clone(meta))};
+  }
   const id=Number(parsed.pathname.split('/').pop());
   if(data.failDetail)throw new Error('detail unavailable');
   if(data.hold&&id===3){data.hold=false;await new Promise(resolve=>data.release=resolve);}
@@ -127,5 +133,35 @@ async function boot(data,{storage=new Map(),search='',symbol='AAA'}={}){
  const unsafePage=await boot(unsafe,{search:'?screener_mode=history'});
  assert(unsafePage.elements.screenerHistoryResults.textContent.includes('<img src=x onerror=alert(1)>'));
  assert(!unsafePage.elements.screenerHistoryResults.children.some(node=>node.tagName==='img'));
- console.log('History workspace behavior passed: latest-chart navigation, state, scroll, tabs, errors, races, empty results and latest-five history');
+ const inherited=server();
+ inherited.presets=[{id:1,name:'Weekly preset',filters:{frequency:'1week'}},{id:2,name:'Daily preset',filters:{frequency:'1day'}}];
+ inherited.details={3:detail3,7:{...detail3,id:7,frequency:'1week'},8:{...detail3,id:8,preset_id:2},9:{...detail3,id:9,preset_id:2,frequency:'1week'}};
+ const staleStorage=new Map([['screener:history-state',JSON.stringify({presetId:1,frequency:'1day',runId:3})]]);
+ const inheritedPage=await boot(inherited,{storage:staleStorage,search:'?screener_mode=history&history_preset=1&history_frequency=1day&history_run_id=3'});
+ const lastListing=()=>new URL(inherited.requests.filter(url=>new URL(url,'http://local').pathname.endsWith('/runs')).at(-1),'http://local').searchParams;
+ assert.equal(lastListing().get('preset_id'),'1');
+ assert.equal(lastListing().get('frequency'),'1week','The saved preset period must override stale URL and storage periods');
+ assert.equal(lastListing().get('limit'),'5');
+ assert.equal(inheritedPage.controller.state.frequency,'1week');
+ assert.equal(inheritedPage.controller.detail.id,7);
+ assert(!inherited.requests.some(url=>url.endsWith('/runs/3')),'A record from the preset old period must not be loaded');
+ inheritedPage.elements.screenerHistoryPreset.value='2';await inheritedPage.elements.screenerHistoryPreset.emit('change');
+ assert.equal(lastListing().get('frequency'),'1day','Changing preset must derive the new preset period');
+ assert.equal(inheritedPage.controller.detail.id,8);
+ inherited.presets[1].filters.frequency='1week';await inheritedPage.elements.screenerHistoryRefresh.click();
+ assert.equal(lastListing().get('frequency'),'1week','Refresh must re-read an updated preset period');
+ assert.equal(inheritedPage.controller.detail.id,9);
+ inheritedPage.elements.screenerHistoryPreset.value='0';await inheritedPage.elements.screenerHistoryPreset.emit('change');
+ assert.equal(lastListing().get('preset_id'),'0');
+ assert.equal(lastListing().get('frequency'),'','All presets must not inherit a previous preset period');
+ assert.equal(Object.keys(inherited.details).length,4,'Changing displayed period must preserve all old archive records');
+ for(const frequency of [null,'1min']){
+  const unsupported=server();unsupported.presets[0].filters.frequency=frequency;
+  const unsupportedPage=await boot(unsupported,{search:'?screener_mode=history&history_preset=1&history_frequency=1day&history_run_id=3'});
+  assert.equal(unsupportedPage.controller.detail,null);
+  assert(!unsupported.requests.some(url=>new URL(url,'http://local').pathname.includes('/runs')),'A preset without a supported fixed period must not silently query every period');
+  assert(unsupportedPage.elements.screenerHistoryStatus.textContent.includes('固定周期'));
+  assert.equal(unsupportedPage.elements.screenerHistoryVersion.disabled,true);
+ }
+ console.log('History workspace behavior passed: preset-derived periods, state, navigation, errors, races and latest-five history');
 })().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
