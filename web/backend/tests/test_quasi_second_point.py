@@ -43,6 +43,20 @@ def make_cache(buy=True, distant=False):
     return cache, chart
 
 
+def make_entry_cache(buy=True, entry_low=7.0):
+    cache, chart = make_cache(buy, distant=True)
+    prices = [entry_low, 10.0, 8.8, 12.0, 9.0, 11.0, 8.5]
+    if not buy:
+        prices = [20.0 - price for price in prices]
+    for stroke, start_price, end_price in zip(cache.bi_list, prices, prices[1:]):
+        stroke.start_price = start_price
+        stroke.end_price = end_price
+    cache.bi_zhongshu_raw_list[-1].start_bi_idx = 1
+    for bar, value in zip(chart["stats"][13:17], [-4.0, -3.0, -2.0, -1.0]):
+        bar["macd"] = value if buy else -value
+    return cache, chart
+
+
 @pytest.mark.parametrize("buy,expected", [(True, 1), (False, 2)])
 @pytest.mark.parametrize("distant", [False, True])
 def test_compares_first_pullback_with_current_stroke_without_requiring_adjacency(buy, expected, distant):
@@ -105,7 +119,7 @@ def test_current_stroke_must_overlap_pivot_price_range(buy):
 def test_reference_and_current_strokes_must_intersect_and_touching_counts(buy, current_high, overlaps):
     module = importlib.import_module(MODULE)
     cache, chart = make_cache(buy, distant=True)
-    prices = [8.0, 12.0, 9.0, 10.0, 8.0, current_high, 7.5]
+    prices = [7.0, 12.0, 9.0, 10.0, 8.0, current_high, 7.5]
     if not buy:
         prices = [20.0 - price for price in prices]
     for stroke, start_price, end_price in zip(cache.bi_list, prices, prices[1:]):
@@ -115,6 +129,75 @@ def test_reference_and_current_strokes_must_intersect_and_touching_counts(buy, c
     pivot.low_price, pivot.high_price = (8.0, 10.5) if buy else (9.5, 12.0)
     expected = (1 if buy else 2) if overlaps else 0
     assert module.quasi_second_point_type(cache, macd_data=chart) == expected
+
+
+@pytest.mark.parametrize("buy", [True, False])
+@pytest.mark.parametrize("middle_low,eligible", [(8.2, False), (8.5, False), (8.7, True)])
+def test_every_intermediate_stroke_must_stay_strictly_inside_current_extreme(buy, middle_low, eligible):
+    module = importlib.import_module(MODULE)
+    cache, chart = make_cache(buy, distant=True)
+    middle_extreme = middle_low if buy else 20.0 - middle_low
+    cache.bi_list[3].end_price = middle_extreme
+    cache.bi_list[4].start_price = middle_extreme
+    expected = (1 if buy else 2) if eligible else 0
+    assert module.quasi_second_point_type(cache, macd_data=chart) == expected
+
+
+@pytest.mark.parametrize("buy", [True, False])
+@pytest.mark.parametrize("earlier_low,eligible", [(8.6, False), (8.5, False), (8.4, True)])
+def test_current_extreme_must_not_be_pivot_extreme_even_when_tied(buy, earlier_low, eligible):
+    module = importlib.import_module(MODULE)
+    cache, chart = make_cache(buy)
+    cache.bi_list[0].start_price = earlier_low if buy else 20.0 - earlier_low
+    expected = (1 if buy else 2) if eligible else 0
+    assert module.quasi_second_point_type(cache, macd_data=chart) == expected
+
+
+@pytest.mark.parametrize("buy", [True, False])
+@pytest.mark.parametrize("entry_low,eligible", [(7.0, True), (8.5, False), (8.6, False)])
+def test_entry_stroke_contributes_to_actual_pivot_extremes(buy, entry_low, eligible):
+    module = importlib.import_module(MODULE)
+    cache, chart = make_entry_cache(buy, entry_low)
+    expected = (1 if buy else 2) if eligible else 0
+    assert module.quasi_second_point_type(cache, macd_data=chart) == expected
+
+
+@pytest.mark.parametrize("buy", [True, False])
+def test_entry_stroke_cannot_be_the_extreme_anchor(buy):
+    module = importlib.import_module(MODULE)
+    cache, chart = make_cache(buy)
+    cache.bi_zhongshu_raw_list[-1].start_bi_idx = 1
+    assert module.quasi_second_point_type(cache, macd_data=chart) == 0
+
+
+@pytest.mark.parametrize("buy", [True, False])
+def test_strokes_before_entry_do_not_contribute_to_extremes(buy):
+    module = importlib.import_module(MODULE)
+    cache, chart = make_entry_cache(buy)
+    cache.bi_zhongshu_raw_list[-1].start_bi_idx = 2
+    assert module.quasi_second_point_type(cache, macd_data=chart) == 0
+
+
+@pytest.mark.parametrize("buy", [True, False])
+def test_entry_does_not_override_body_anchor(buy):
+    module = importlib.import_module(MODULE)
+    cache, chart = make_cache(buy)
+    entry = BiBase(
+        start_price=14.0 if buy else 6.0,
+        end_price=cache.bi_list[0].start_price,
+        bi_type=BiDirectionType.DOWN if buy else BiDirectionType.UP,
+    )
+    entry.idx, entry.start_idx, entry.end_idx = 0, 0, 4
+    for stroke in cache.bi_list:
+        stroke.idx += 1
+        stroke.start_idx += 4
+        stroke.end_idx += 4
+    cache.bi_list.insert(0, entry)
+    pivot = cache.bi_zhongshu_raw_list[-1]
+    pivot.start_bi_idx, pivot.end_bi_idx = 1, len(cache.bi_list) - 1
+    values = [0.0] * 4 + [bar["macd"] for bar in chart["stats"]]
+    chart["stats"] = [{"time": f"t{index}", "macd": value} for index, value in enumerate(values)]
+    assert module.quasi_second_point_type(cache, macd_data=chart) == (1 if buy else 2)
 
 
 def test_most_recent_tied_extreme_selects_its_immediate_following_stroke(monkeypatch):

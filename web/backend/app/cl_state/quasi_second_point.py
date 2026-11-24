@@ -10,9 +10,12 @@ from CLPainter.web.backend.app.toolbox.calculate import calculate_macd_indicator
 def quasi_second_point_type(cache: Any, macd_data: Optional[ChartLike] = None) -> Optional[int]:
     """返回类二买/类二卖：NULL=无法判断，0=都不是，1=类二买，2=类二卖。
 
-    当前中枢沿用 raw 列表最后一个。A 取组成笔实际极值对应的上升/下降笔，
+    当前中枢沿用 raw 列表最后一个。A 只从中枢本体选取，进入笔不参与 A 的极值统计；
     同价取最近的一笔；B 紧接 A，C 是当前最后一笔，允许 C.idx >= B.idx + 2。
     ABC 均须属于该中枢且与中枢价格区间重叠，B/C 之间也须有价格交集（含边界接触）。
+    B/C 之间所有笔的低点须严格高于类二买 C 的低点，高点须严格低于类二卖 C 的高点；
+    C 不能是本体加进入笔范围的实际最低点/最高点，并列极值也不成立。
+    进入笔为 start_bi_idx - 1；start_bi_idx=0 时不额外取笔。
     背驰复用当前 MACD 比较器。
     """
     strokes = cache.bi_list
@@ -34,10 +37,14 @@ def quasi_second_point_type(cache: Any, macd_data: Optional[ChartLike] = None) -
     if not buying and not current.is_up():
         return None
 
-    members = strokes[start:end + 1]
-    extreme = max(stroke.high_price for stroke in members) if buying else min(stroke.low_price for stroke in members)
+    body_members = strokes[start:end + 1]
+    extreme_members = strokes[max(0, start - 1):end + 1]
+    extreme = (
+        max(stroke.high_price for stroke in body_members)
+        if buying else min(stroke.low_price for stroke in body_members)
+    )
     anchors = [
-        stroke for stroke in members
+        stroke for stroke in body_members
         if (stroke.is_up() if buying else stroke.is_down())
         and (stroke.high_price if buying else stroke.low_price) == extreme
     ]
@@ -58,6 +65,18 @@ def quasi_second_point_type(cache: Any, macd_data: Optional[ChartLike] = None) -
         return 0
     if not (current.high_price >= reference.low_price if buying else current.low_price <= reference.high_price):
         return 0
+
+    intermediate = strokes[reference_index + 1:current.idx]
+    if buying:
+        if any(stroke.low_price <= current.low_price for stroke in intermediate):
+            return 0
+        if current.low_price <= min(stroke.low_price for stroke in extreme_members):
+            return 0
+    else:
+        if any(stroke.high_price >= current.high_price for stroke in intermediate):
+            return 0
+        if current.high_price >= max(stroke.high_price for stroke in extreme_members):
+            return 0
 
     try:
         if macd_data is None:
