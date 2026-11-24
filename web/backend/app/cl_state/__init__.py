@@ -2,6 +2,7 @@
 
 from .fenxing import last_structure_right_type
 from .positions import calculate_positions, relative_pivot_position
+from .quasi_second_point import quasi_second_point_type
 from .quasi_third_point import quasi_third_point_type
 from .second_point import second_point_type
 from .second_third_combined import second_third_combined_type
@@ -13,6 +14,7 @@ __all__ = [
     "calculate_positions",
     "last_structure_right_type",
     "persist_snapshots",
+    "quasi_second_point_type",
     "quasi_third_point_type",
     "relative_pivot_position",
     "second_point_type",

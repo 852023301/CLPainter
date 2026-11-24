@@ -139,6 +139,10 @@ class ClStateSnapshot(Base):
             name="ck_cl_state_snapshot_second_point",
         ),
         CheckConstraint(
+            "quasi_second_point_type IN (0, 1, 2)",
+            name="ck_cl_state_snapshot_quasi_second_point",
+        ),
+        CheckConstraint(
             "third_point_type IN (0, 1, 2)",
             name="ck_cl_state_snapshot_third_point",
         ),
@@ -194,6 +198,11 @@ class ClStateSnapshot(Base):
         Integer,
         nullable=True,
         comment="最后一笔的二买/二卖类型：NULL=无法判断，0=都不是，1=二买，2=二卖",
+    )
+    quasi_second_point_type: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+        comment="最后一笔的类二买/类二卖类型：NULL=无法判断，0=都不是，1=类二买，2=类二卖",
     )
     third_point_type: Mapped[int | None] = mapped_column(
         Integer,

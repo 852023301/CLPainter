@@ -20,6 +20,7 @@ STATE_FIELDS = {
     "relative_previous_pivot_position",
     "last_structure_right_type",
     "second_point_type",
+    "quasi_second_point_type",
     "third_point_type",
     "quasi_third_point_type",
     "second_third_combined_type",

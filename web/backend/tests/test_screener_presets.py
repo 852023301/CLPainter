@@ -80,6 +80,7 @@ def test_update_rename_duplicate_and_delete(api):
     {"market": "unknown"}, {"asset_class": "unknown"}, {"scope": "unknown"}, {"frequency": "daily"},
     {"second_point_type": 3}, {"third_point_type": -1}, {"relative_pivot_position": 4},
     {"second_point_type": True}, {"second_point_type": "1"},
+    {"quasi_second_point_type": 3}, {"quasi_second_point_type": True}, {"quasi_second_point_type": "1"},
     {"results": []}, {"unknown": 1}, {"frequency": "x" * 1000},
 ])
 def test_invalid_filters_are_not_silently_saved(api, filters):
@@ -154,3 +155,24 @@ def test_saved_filters_query_latest_data_without_caching_results(api):
     assert latest.status_code == 200
     assert [item["code"] for item in latest.json()["results"]] == ["AAA", "BBB"]
     assert "results" not in stored
+
+
+def test_quasi_second_point_is_saved_and_filters_current_snapshots(api):
+    from sqlalchemy.orm import Session
+
+    client, engine, _ = api
+    response = client.post(PREFIX, json={"name": "Quasi second buy", "filters": {"quasi_second_point_type": 1}})
+    assert response.status_code == 201, response.text
+    assert response.json()["filters"]["quasi_second_point_type"] == 1
+    with Session(engine) as session:
+        for value in (None, 0, 1, 2):
+            instrument = models.Instrument(code=f"VALUE-{value}", name="TEST", market="cn", asset_class="stock")
+            session.add(instrument)
+            session.flush()
+            session.add(models.ClStateSnapshot(
+                instrument_id=instrument.id, frequency="1day", scope="bi", quasi_second_point_type=value,
+            ))
+        session.commit()
+    result = client.post("/api/v1/test_api/stock_screener/query", json={"quasi_second_point_type": 1})
+    assert result.status_code == 200, result.text
+    assert [item["code"] for item in result.json()["results"]] == ["VALUE-1"]

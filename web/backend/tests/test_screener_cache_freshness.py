@@ -79,6 +79,7 @@ def test_version_is_stable_read_only_and_query_carries_metadata(freshness_api):
     "field,value",
     [
         ("second_point_type", 1),
+        ("quasi_second_point_type", 1),
         ("relative_pivot_position", 2),
         ("relative_previous_pivot_position", 3),
         ("last_structure_right_type", 1),
