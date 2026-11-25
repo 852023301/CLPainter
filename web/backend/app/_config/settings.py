@@ -40,7 +40,7 @@ class Settings(BaseSettings):
         "ENABLE_XIANDUAN_LOCAL_RESEGMENT", "0"
     ).lower() in {"1", "true", "yes", "on"}
     ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH: bool = os.getenv(
-        "ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH", "0"
+        "ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH", "1"
     ).lower() in {"1", "true", "yes", "on"}
 
     model_config = SettingsConfigDict(

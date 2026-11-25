@@ -153,6 +153,14 @@ def main() -> int:
     """批量导出缓存，失败不影响其他标的，最后汇总结果。"""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     args = parse_args()
+    algorithm_flags = (
+        settings.ENABLE_XIANDUAN_REPAIR_LOOP,
+        settings.ENABLE_XIANDUAN_LOCAL_RESEGMENT,
+        settings.ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH,
+    )
+    if algorithm_flags != (False, False, True):
+        logger.error("缓存重建要求算法开关为 0/0/1，实际为 %s/%s/%s", *map(int, algorithm_flags))
+        return 1
     invalid_dirs = [source_dir for source_dir in args.source_dirs if not source_dir.exists()]
     if invalid_dirs:
         logger.error("源数据目录不存在: %s", ", ".join(map(str, invalid_dirs)))
