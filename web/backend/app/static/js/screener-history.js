@@ -1,7 +1,7 @@
 'use strict';
 (() => {
     const HISTORY_LIMIT = 5;
-    const PERIODS = {'1day': '日', '1week': '周', '1month': '月', '1quarter': '季', '1year': '年'};
+    const PERIODS = {'1day': '日', '1week': '周', '1month': '月', '1quarter': '季', '1year': '年', '30min': '30分'};
     const VIEWS = {results: '本期', added: '新增', removed: '移出', retained: '保留'};
     const PARAMS = {presetId: 'history_preset', frequency: 'history_frequency', runId: 'history_run_id', view: 'history_view', offset: 'history_offset', scrollTop: 'history_scroll'};
     const DEFAULTS = {presetId: 0, frequency: '', runId: 0, view: 'results', offset: 0, scrollTop: 0};

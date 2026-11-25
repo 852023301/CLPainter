@@ -18,6 +18,7 @@ SCRIPT_PATHS = (
     "data_ingestion/meta_info.py",
     "data_ingestion/update_instrument_classification.py",
     "data_ingestion/data_from_tdata_1day.py",
+    "data_ingestion/data_from_tdata_30min.py",
     "data_ingestion/data_from_tushare_old.py",
     "aggregation/from_1day_to_1week.py",
     "aggregation/from_1day_to_1month.py",
@@ -70,6 +71,7 @@ def test_stop_script_still_targets_this_project():
 
 @pytest.mark.parametrize("relative", (
     "data_ingestion/data_from_tushare_old.py",
+    "data_ingestion/data_from_tdata_30min.py",
     "data_ingestion/update_instrument_classification.py",
     "cache/dump_stock_caches.py",
     "state/update_cl_state.py",
@@ -95,6 +97,7 @@ def test_safe_cli_help_from_another_working_directory(relative, tmp_path):
 @pytest.mark.parametrize("failure", (
     "", "data_ingestion/meta_info.py", "maintenance/cleanup_stale_data.py", "data_ingestion/update_instrument_classification.py",
     "data_ingestion/data_from_tdata_1day.py",
+    "data_ingestion/data_from_tdata_30min.py",
     "aggregation/from_1day_to_1quarter.py", "cache/dump_stock_caches.py", "state/update_cl_state.py",
 ))
 def test_pipeline_order_and_failure_short_circuit(tmp_path, failure):
@@ -142,18 +145,20 @@ def test_pipeline_order_and_failure_short_circuit(tmp_path, failure):
         assert record["pythonpath"].split(os.pathsep)[0] == str(workspace)
         assert "/preserved-search-path" in record["pythonpath"].split(os.pathsep)
     prefix = ["data_ingestion/meta_info.py", "maintenance/cleanup_stale_data.py",
-              "data_ingestion/update_instrument_classification.py", "data_ingestion/data_from_tdata_1day.py"]
+              "data_ingestion/update_instrument_classification.py", "data_ingestion/data_from_tdata_1day.py",
+              "data_ingestion/data_from_tdata_30min.py"]
     if failure in prefix:
         assert calls == prefix[:prefix.index(failure) + 1]
     else:
-        assert calls[:4] == prefix
-        assert set(calls[4:8]) == AGGREGATION_PATHS
+        stop = len(prefix) + len(AGGREGATION_PATHS)
+        assert calls[:len(prefix)] == prefix
+        assert set(calls[len(prefix):stop]) == AGGREGATION_PATHS
         if failure.startswith("aggregation/"):
-            assert len(calls) == 8
+            assert len(calls) == stop
         elif failure == "cache/dump_stock_caches.py":
-            assert calls[8:] == [failure]
+            assert calls[stop:] == [failure]
         else:
-            assert calls[8:] == ["cache/dump_stock_caches.py", "state/update_cl_state.py"]
+            assert calls[stop:] == ["cache/dump_stock_caches.py", "state/update_cl_state.py"]
     for record in records:
         if record["script"] == "maintenance/cleanup_stale_data.py":
             assert record["args"] == ["--apply"]

@@ -1399,6 +1399,16 @@
 
 <script>
     // 智能日期格式化：只有年月日则显示 YYYY-MM-DD，带时分则显示 YYYY-MM-DD HH:MM
+    function resolveChartNavigation(url) {
+        const target = new URL(url, window.location.origin);
+        if (target.searchParams.get('frequency') !== '30min'
+            || ((target.searchParams.get('market') || 'cn') === 'cn'
+                && (target.searchParams.get('asset_class') || 'stock') === 'stock')) return url;
+        if (!window.confirm('30分钟K线仅支持 CN 股票。是否切换到该标的的日K？')) return null;
+        target.searchParams.set('frequency', '1day');
+        return target.pathname + target.search;
+    }
+
     function formatDateTime(time) {
         let date;
         if (typeof time === 'number') {
@@ -1462,6 +1472,9 @@
     </div>
 
     <p id="browserStorageNotice" class="storage-notice" role="status" aria-live="polite" hidden>浏览器存储受限，部分设置或绘图仅临时保存在本页，刷新或关闭后可能丢失。</p>
+    {% if frequency == "freq=30min" %}
+    <p id="minuteHistoryNotice" class="storage-notice" role="status">30分钟K线仅支持 CN 股票，最多最近 {{ max_history_trading_days | default(200) }} 个交易日；不足时显示实际有效行情，不补造K线。</p>
+    {% endif %}
     <div class="chart-toolbar">
         <div id="frequencyTabs" class="frequency-tabs" aria-label="K线周期">
             {% for option in frequency_options %}
@@ -1735,7 +1748,8 @@
             next.searchParams.set('frequency', frequency);
             target = next.pathname + next.search;
         }
-        window.location.assign(target);
+        const destination = resolveChartNavigation(target);
+        if (destination !== null) window.location.assign(destination);
     };
 
     const hideSearchResults = () => {
@@ -2203,7 +2217,16 @@
             link.href = item.url;
             const params = new URLSearchParams(window.location.search);
             const frequency = params.get('frequency');
-            if (frequency) link.search += `&frequency=${encodeURIComponent(frequency)}`;
+            if (frequency) {
+                const target = new URL(item.url, window.location.origin);
+                target.searchParams.set('frequency', frequency);
+                link.href = target.pathname + target.search;
+            }
+            link.addEventListener('click', event => {
+                const destination = resolveChartNavigation(link.href);
+                if (destination === null) event.preventDefault();
+                else if (destination !== link.href) link.href = destination;
+            });
             const code = document.createElement('span');
             code.className = 'watchlist-item-code';
             code.textContent = item.code;

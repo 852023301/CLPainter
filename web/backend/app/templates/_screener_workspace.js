@@ -95,7 +95,7 @@
         select.appendChild(empty);
         const options = [...(item.options || [])];
         if (item.field === 'frequency') {
-            const frequencyOrder = ['1day', '1week', '1month', '1quarter', '1year'];
+            const frequencyOrder = ['1day', '1week', '1month', '1quarter', '1year', '30min'];
             const rank = value => {
                 const index = frequencyOrder.indexOf(value);
                 return index < 0 ? frequencyOrder.length : index;

@@ -131,6 +131,8 @@ def state_worker(cache_file: Path, dump_dir: Path) -> dict:
     )
     raw_data = cache.__dict__.get("_raw_data")
     record["data_trade_date"] = as_date(raw_data[-1][0]).isoformat() if raw_data else None
+    if frequency == "freq=30min":
+        record["data_trade_datetime"] = str(raw_data[-1][0]) if raw_data else None
     return record
 
 
@@ -191,7 +193,9 @@ def main() -> int:
                 failures.append(f"{cache_file}: {type(error).__name__}: {error}")
                 logger.exception("[%d/%d] 状态失败: %s", index, total_count, cache_file)
 
-    missing_count = persist_snapshots(records)
+    missing_count = persist_snapshots(
+        records, prune_missing_30min=args.archive_screener and not failures and not skipped_count,
+    )
     logger.info(
         "状态更新完成: 成功 %d，跳过 %d，失败 %d，找不到 instrument %d，总计 %d",
         len(records),

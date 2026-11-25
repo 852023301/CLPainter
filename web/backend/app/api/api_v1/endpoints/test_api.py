@@ -15,12 +15,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..endpoints import SUPPORTED_CHART_FREQUENCIES, get_chart_payload_versions, load_chart_payload
 from ....classification_view import instrument_classification_payload
+from ....data_scope import MAX_30MIN_TRADING_DAYS, supports_frequency_scope
 from ....db.base import engine
 from ....db.models import ClStateSnapshot, Instrument, StockScreenerPreset, StockScreenerRun, WatchlistBoard, WatchlistItem
 from ...._config.logging_config import setup_logger
@@ -122,6 +123,14 @@ class StockScreenerQuery(BaseModel):
     third_point_type: int | None = None
     quasi_third_point_type: int | None = None
     second_third_combined_type: int | None = None
+
+    @model_validator(mode="after")
+    def validate_minute_scope(self) -> "StockScreenerQuery":
+        if self.frequency == "30min" and not supports_frequency_scope(
+            self.frequency, self.market or "cn", self.asset_class or "stock",
+        ):
+            raise ValueError("30分钟K线仅支持 CN 股票（cn / stock）")
+        return self
 
 
 class StockScreenerPresetFilters(StockScreenerQuery):
@@ -676,7 +685,10 @@ def stock_screener_version():
 @router.post("/stock_screener/query")
 def stock_screener_query(payload: StockScreenerQuery):
     """按状态组合查询标的。"""
-    conditions = []
+    conditions = [or_(
+        ClStateSnapshot.frequency != "30min",
+        and_(Instrument.market == "cn", Instrument.asset_class == "stock"),
+    )]
     if payload.market:
         conditions.append(Instrument.market == payload.market)
     if payload.asset_class:
@@ -767,6 +779,8 @@ async def lightweight_charts_demo(
         frequency_key = _normalize_frequency(frequency)
         market_key = _normalize_directory_value(market, "market=", "市场")
         asset_class_key = _normalize_directory_value(asset_class, "asset_class=", "资产类别")
+        if not supports_frequency_scope(frequency_key, market_key, asset_class_key):
+            raise ValueError("30分钟K线仅支持 CN 股票（cn / stock）")
         frequency_versions = get_chart_payload_versions(symbol, market_key, asset_class_key)
     except ValueError as error:
         return HTMLResponse(
@@ -866,6 +880,11 @@ async def lightweight_charts_demo(
                 ),
                 headers={"Cache-Control": "no-store"},
             )
+        if frequency_key == "freq=30min" and isinstance(error, FileNotFoundError):
+            return HTMLResponse(
+                content="<h1>暂无30分钟数据</h1><p>该股票尚无有效分钟行情，请选择其他周期或稍后重试。</p>",
+                status_code=404, headers={"Cache-Control": "no-store"},
+            )
         logger.error(f"读取Lightweight Charts数据失败: {error}", exc_info=True)
         return HTMLResponse(
             content="<h1>错误</h1><p>图表暂时不可用，请稍后重试。</p>",
@@ -907,6 +926,8 @@ async def lightweight_charts_module(
         frequency_key = _normalize_frequency(frequency)
         market_key = _normalize_directory_value(market, "market=", "市场")
         asset_class_key = _normalize_directory_value(asset_class, "asset_class=", "资产类别")
+        if not supports_frequency_scope(frequency_key, market_key, asset_class_key):
+            raise ValueError("30分钟K线仅支持 CN 股票（cn / stock）")
         field = _LAZY_MODULES.get(module)
         if field is None:
             raise ValueError(f"不支持的图表模块: {module}")
@@ -982,10 +1003,11 @@ def _render_lightweight_charts_page(
         {
             "value": value,
             "label": label,
-            "available": bool(frequency_versions[index]),
+            "available": bool(frequency_versions[index]) and supports_frequency_scope(value, market, asset_class),
         }
         for index, (value, label) in enumerate(SUPPORTED_CHART_FREQUENCIES.items())
     ]
+    payload["max_history_trading_days"] = MAX_30MIN_TRADING_DAYS
     payload["instrument_display_name"] = display_name
     payload["instrument_id"] = instrument_id
     payload["classification"] = json.loads(classification_json)

@@ -52,6 +52,7 @@ run_script "data_ingestion/meta_info.py"
 run_script "maintenance/cleanup_stale_data.py" --apply
 run_script "data_ingestion/update_instrument_classification.py"
 run_script "data_ingestion/data_from_tdata_1day.py"
+run_script "data_ingestion/data_from_tdata_30min.py"
 
 if ! run_parallel_scripts \
     "aggregation/from_1day_to_1week.py" \

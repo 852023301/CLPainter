@@ -37,12 +37,12 @@ def build_snapshot_record(
     }
 
 
-def persist_snapshots(records: list[dict]) -> int:
+def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False) -> int:
     """批量写入状态快照，返回找不到 instrument 的记录数。"""
     if not records:
         return 0
 
-    from sqlalchemy import func, select
+    from sqlalchemy import delete, func, select
     from sqlalchemy.dialects.sqlite import insert
     from sqlalchemy.orm import Session
 
@@ -78,6 +78,18 @@ def persist_snapshots(records: list[dict]) -> int:
                 "quasi_third_point_type": record["quasi_third_point_type"],
                 "second_third_combined_type": record["second_third_combined_type"],
             })
+
+        if prune_missing_30min and not missing:
+            covered = {
+                record["code"] for record in records
+                if (record["market"], record["asset_class"], record["frequency"]) == ("cn", "stock", "30min")
+            }
+            stale_ids = select(Instrument.id).where(
+                Instrument.market == "cn", Instrument.asset_class == "stock", Instrument.code.not_in(covered),
+            )
+            session.execute(delete(ClStateSnapshot).where(
+                ClStateSnapshot.frequency == "30min", ClStateSnapshot.instrument_id.in_(stale_ids),
+            ))
 
         for start in range(0, len(values), 500):
             statement = insert(ClStateSnapshot).values(values[start:start + 500])

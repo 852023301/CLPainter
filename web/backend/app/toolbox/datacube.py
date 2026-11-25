@@ -89,6 +89,19 @@ def _chart_time(value):
     return int(value.replace(tzinfo=timezone.utc).timestamp())
 
 
+def _numeric_chart_times(value: object) -> object:
+    """Keep intraday indicator timestamps the same numeric type as their candles."""
+    if isinstance(value, list):
+        return [_numeric_chart_times(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: int(item) if key == "time" and isinstance(item, str) and item.isdecimal()
+            else _numeric_chart_times(item)
+            for key, item in value.items()
+        }
+    return value
+
+
 def _instrument_precision(symbol: str, market_dir: str, asset_class_dir: str) -> int:
     """优先从Instrument读取精度，缺失元数据时保留旧默认值。"""
     from CLPainter.web.backend.app.db.base import engine
@@ -426,6 +439,8 @@ class _DataCache:
 
         def serialized(value):
             """将数据序列化为紧凑且禁止NaN的JSON字符串。"""
+            if chart_dates and isinstance(chart_dates[0], int):
+                value = _numeric_chart_times(value)
             return json.dumps(
                 value,
                 ensure_ascii=False,
@@ -736,7 +751,8 @@ def dump_data_cache_to_pickle(
         else destination
     )
     reference_xian_duan_list = None
-    if reference_path.exists():
+    # Rolling intraday windows renumber bars/bis; old segment objects belong to a different window.
+    if frequency != "freq=30min" and reference_path.exists():
         try:
             old_cache = _load_pickle_compatible(reference_path)
             reference_xian_duan_list = getattr(old_cache, "xian_duan_list", None)

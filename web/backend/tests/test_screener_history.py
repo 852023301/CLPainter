@@ -477,3 +477,44 @@ def test_history_context_never_truncates_latest_indicator_modules(history_http, 
     assert response.status_code == 200
     stored = json.loads(response.json()["data"])
     assert "2026-11-20" in json.dumps(stored) and "2026-11-13" in json.dumps(stored)
+
+
+
+def minute_batch(day="2026-11-20", close="15:00:00"):
+    records = batch(day, frequency="30min")
+    for record in records:
+        if record["frequency"] == "30min":
+            record["data_trade_datetime"] = day + "T" + close
+    return records
+
+
+def test_minute_preset_archives_once_per_post_close_day_and_links_minute_chart(history_db):
+    with Session(history_db) as session:
+        session.get(models.StockScreenerPreset, 1).filters = {"frequency": "30min", "second_point_type": 0}
+        session.add(models.Instrument(code="ETF", name="ETF", display_name="ETF", market="cn", asset_class="fund"))
+        session.commit()
+    module = service()
+    report = module.archive_due_presets(history_db, minute_batch(), now=NOW, calendar_loader=calendar)
+    assert report["saved"] == 1 and report["disabled"] == 0
+    assert module.archive_due_presets(history_db, minute_batch(), now=NOW, calendar_loader=calendar)["existing"] == 1
+    assert module.is_period_end(date(2026, 11, 20), date(2026, 11, 23), "30min") is True
+    with Session(history_db) as session:
+        run = session.scalar(select(models.StockScreenerRun))
+        assert run.frequency == "30min" and [item["code"] for item in run.results] == ["AAA"]
+        assert "frequency=30min" in module.chart_url(run.results[0], run.frequency)
+        assert module.list_runs(session, frequency="30min")["total"] == 1
+
+
+@pytest.mark.parametrize("last_bar", [None, "2026-11-20T14:30:00", "2026-11-19T15:00:00"])
+def test_minute_archive_needs_a_current_day_close_not_just_a_matching_date(history_db, last_bar):
+    with Session(history_db) as session:
+        session.get(models.StockScreenerPreset, 1).filters = {"frequency": "30min"}
+        session.commit()
+    records = minute_batch()
+    for record in records:
+        if record["frequency"] == "30min":
+            record["data_trade_datetime"] = last_bar
+    report = service().archive_due_presets(history_db, records, now=NOW, calendar_loader=calendar)
+    assert report["saved"] == 0 and report["failed"] == 1
+    with Session(history_db) as session:
+        assert session.scalar(select(models.StockScreenerRun)) is None

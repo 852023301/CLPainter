@@ -62,7 +62,7 @@ def test_archive_only_after_complete_successful_state_update(tmp_path, monkeypat
 
     monkeypatch.setitem(namespace, "ProcessPoolExecutor", Pool)
     monkeypatch.setitem(namespace, "as_completed", lambda futures: list(futures))
-    monkeypatch.setitem(namespace, "persist_snapshots", lambda records: 1 if case == "missing" else 0)
+    monkeypatch.setitem(namespace, "persist_snapshots", lambda records, **kwargs: 1 if case == "missing" else 0)
     calls = []
 
     def archive(engine, records):
@@ -136,3 +136,14 @@ def test_instrument_identity_lookup_is_read_only_and_does_not_create_databases(t
     with pytest.raises(sqlite3.OperationalError):
         module["load_instrument_identities"]()
     assert not missing.exists()
+
+
+
+def test_minute_worker_keeps_the_actual_bar_time_for_close_validation(tmp_path, monkeypatch):
+    module = runpy.run_path(str(SCRIPT))
+    namespace = module["state_worker"].__globals__
+    cache = SimpleNamespace(_bi_zhongshu_raw_list=[], _raw_data=[["2026-11-20 15:00:00", 1, 1, 1, 1, 1]])
+    monkeypatch.setitem(namespace, "load_data_cache_pickle", lambda *args: cache)
+    monkeypatch.setitem(namespace, "build_snapshot_record", lambda *args, **kwargs: {"code": "AAA"})
+    result = module["state_worker"](tmp_path / "freq=30min/market=cn/asset_class=stock/AAA.pkl", tmp_path)
+    assert result == {"code": "AAA", "data_trade_date": "2026-11-20", "data_trade_datetime": "2026-11-20 15:00:00"}

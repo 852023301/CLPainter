@@ -12,9 +12,10 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ..db.models import Instrument, StockScreenerPreset, StockScreenerRun
+from ..data_scope import supports_frequency_scope
 
 logger = logging.getLogger(__name__)
-FREQUENCIES = {"1day": "日", "1week": "周", "1month": "月", "1quarter": "季", "1year": "年"}
+FREQUENCIES = {"1day": "日", "1week": "周", "1month": "月", "1quarter": "季", "1year": "年", "30min": "30分"}
 STATE_FIELDS = {
     "relative_pivot_position",
     "relative_previous_pivot_position",
@@ -72,7 +73,7 @@ def next_trade_day(day: date, calendar_loader: Callable | None = None) -> date:
 
 def is_period_end(day: date, following: date, frequency: str) -> bool:
     def key(value: date) -> object:
-        if frequency == "1day":
+        if frequency in {"1day", "30min"}:
             return value
         if frequency == "1week":
             return value - timedelta(days=value.weekday())
@@ -102,16 +103,35 @@ def chart_url(item: dict, frequency: str) -> str:
     )
 
 
+def _minute_reaches_close(record: dict, day: date) -> bool:
+    value = record.get("data_trade_datetime")
+    if not value:
+        return False
+    stamp = datetime.fromisoformat(str(value))
+    if stamp.tzinfo is not None:
+        stamp = stamp.astimezone(ZoneInfo("Asia/Shanghai"))
+    return stamp.date() == day and stamp.hour >= 15
+
+
 def _batch_results(preset: StockScreenerPreset, instruments: list[Instrument], lookup: dict, day: date) -> list[dict]:
     filters = preset.filters
     if set(filters) - (STATE_FIELDS | {"market", "asset_class", "frequency", "scope"}):
         raise ValueError("方案包含未知筛选字段")
     if filters.get("market") not in (None, "cn"):
         raise ValueError("当前自动归档只支持 CN 交易日历")
+    if not supports_frequency_scope(filters["frequency"], filters.get("market") or "cn",
+                                    filters.get("asset_class") or "stock"):
+        raise ValueError("30分钟归档仅支持 CN 股票")
+    if filters["frequency"] == "30min" and not any(
+        key[0] == "cn" and key[1] == "stock" and key[3] == "30min" and _minute_reaches_close(record, day)
+        for key, record in lookup.items()
+    ):
+        raise ValueError("30分钟批次尚未覆盖本交易日收盘，不能归档为空名单")
     universe = [
         item
         for item in instruments
         if item.market == "cn"
+        and (filters["frequency"] != "30min" or item.asset_class == "stock")
         and (filters.get("asset_class") is None or item.asset_class == filters["asset_class"])
         and (item.list_date is None or item.list_date <= day)
         and (item.delist_date is None or item.delist_date > day)
@@ -145,6 +165,10 @@ def _batch_results(preset: StockScreenerPreset, instruments: list[Instrument], l
             trade_day = record.get("data_trade_date")
             if trade_day is None or as_date(trade_day) != day:
                 logger.info("标的 %s 数据日期 %s 不是归档日 %s，跳过", item.code, trade_day, day.isoformat())
+                skip = True
+                break
+            if filters["frequency"] == "30min" and not _minute_reaches_close(record, day):
+                logger.info("标的 %s 分钟行情未覆盖收盘，跳过", item.code)
                 skip = True
                 break
             if all(

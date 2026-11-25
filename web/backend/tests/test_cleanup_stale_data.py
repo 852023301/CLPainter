@@ -24,7 +24,7 @@ def data(tmp_path):
         ("curated", Path(config.CACHE_DUMP_DIR)),
         ("chart_payload", Path(config.CACHE_DUMP_DIR).parent / "chart_payload"),
     ]:
-        for frequency in ["1day", "1week", "1month", "1quarter", "1year"]:
+        for frequency in ["1day", "1week", "1month", "1quarter", "1year", "30min"]:
             for market, asset_class, valid_code in sorted(identities):
                 folder = directory / ("freq=" + frequency) / ("market=" + market) / ("asset_class=" + asset_class)
                 folder.mkdir(parents=True)
@@ -41,7 +41,7 @@ def test_preview_is_read_only_and_checks_all_three_directories(data):
     module, config, identities, root, kept, stale = data
     before = set(root.rglob("*"))
     result = module.cleanup_files(config, identities)
-    assert result["mode"] == "dry-run" and result["count"] == 45
+    assert result["mode"] == "dry-run" and result["count"] == 54
     assert set(result["files"]) == {str(path) for path in stale}
     assert all(path.exists() for path in kept + stale)
     assert set(root.rglob("*")) == before
@@ -52,7 +52,7 @@ def test_apply_deletes_only_orphans_without_creating_backups_or_logs(data):
     before = set(root.rglob("*"))
     content = {path: path.read_bytes() for path in kept}
     result = module.cleanup_files(config, identities, apply=True)
-    assert result["mode"] == "delete" and result["count"] == 45
+    assert result["mode"] == "delete" and result["count"] == 54
     assert set(result["files"]) == {str(path) for path in stale}
     assert all(not path.exists() for path in stale)
     assert all(path.read_bytes() == content[path] for path in kept)
@@ -93,7 +93,7 @@ def test_identity_includes_market_and_asset_class(data):
     identities.add(("cn", "fund", "OLD"))
     identities.add(("hk", "stock", "OLD"))
     result = module.cleanup_files(config, identities)
-    assert result["count"] == 30
+    assert result["count"] == 36
     assert set(result["files"]) == {str(path) for path in stale if path.parent.name != "asset_class=fund"}
 
 
@@ -148,7 +148,7 @@ def test_cli_reads_instrument_without_a_metadata_report(data, monkeypatch, capsy
         monkeypatch.setattr(importlib.import_module("CLPainter.web.backend.app.db.base"), "engine", engine)
         assert module.main(["--apply"] if apply else []) == 0
         result = json.loads(capsys.readouterr().out)
-        assert result["mode"] == ("delete" if apply else "dry-run") and result["count"] == 45
+        assert result["mode"] == ("delete" if apply else "dry-run") and result["count"] == 54
         assert all(path.exists() for path in kept)
         assert all(path.exists() != apply for path in stale)
         with Session(engine) as session:

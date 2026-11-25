@@ -7,7 +7,7 @@
 
 | 目录 | 用途 | 脚本 |
 | --- | --- | --- |
-| `data_ingestion/` | 标的元数据与行情采集 | `meta_info.py`、`update_instrument_classification.py`、`data_from_tdata_1day.py`、`data_from_tushare_old.py` |
+| `data_ingestion/` | 标的元数据与行情采集 | `meta_info.py`、`update_instrument_classification.py`、`data_from_tdata_1day.py`、`data_from_tdata_30min.py`、`data_from_tushare_old.py` |
 | `aggregation/` | 日线聚合为周/月/季/年线 | `from_1day_to_1week.py`、`from_1day_to_1month.py`、`from_1day_to_1quarter.py`、`from_1day_to_1year.py` |
 | `cache/` | 完整计算缓存与图表 payload 导出 | `dump_stock_caches.py` |
 | `state/` | 从缓存更新缠论状态快照 | `update_cl_state.py` |
@@ -41,9 +41,10 @@ bash scripts/pipelines/run_update_pipeline.sh
 2. `maintenance/cleanup_stale_data.py --apply`：统一删除无元数据的源数据和派生缓存。
 3. `data_ingestion/update_instrument_classification.py`：以 `instrument` 为范围，更新当前有效申万行业、全部概念与地域，每标的一行且不保存时间字段。
 4. `data_ingestion/data_from_tdata_1day.py`：更新日线。
-5. 并行执行 `aggregation/` 中的四个周期转换脚本。
-6. `cache/dump_stock_caches.py`：导出缓存。
-7. `state/update_cl_state.py`：更新状态快照。
+5. `data_ingestion/data_from_tdata_30min.py`：更新 CN 股票最近最多 200 个交易日的 30 分钟线，不足时不补造 K 线。
+6. 并行执行 `aggregation/` 中的四个周期转换脚本，输入仍然只有日线。
+7. `cache/dump_stock_caches.py`：导出全部周期缓存；30min 按当前窗口独立计算，不复用旧首段索引。
+8. `state/update_cl_state.py`：更新状态快照并在盘后归档到期方案；30min 每交易日保存一版。
 
 任一步骤失败会阻止后续步骤；聚合阶段会等待全部并行任务结束，任一失败都不会导出缓存。
 `data_from_tushare_old.py` 用于补充历史数据，不属于常规日更流水线。
@@ -95,3 +96,15 @@ python3 scripts/maintenance/stop_project.py --list-only
 ## 统一失效清理
 
 `python scripts/maintenance/cleanup_stale_data.py` 默认只预览，`--apply` 才直接删除失效文件，不搬移、不备份，删除后不可恢复。元数据同步和取数行为保持原样，无需元数据报告或额外日期参数。详见项目 `docs/unified-data-cleanup.md`。
+
+## CN 股票 30 分钟行情
+
+`python3 scripts/data_ingestion/data_from_tdata_30min.py --help` 只展示参数，不取数。默认一次获取五个 `_dr_30min` 字段，保留最近最多 200 个 CN 交易日。`--trading-days` 只能取 1～200，`--end-date YYYY-MM-DD` 指定包含的结束日；未指定时，上海时间 16:00 前使用前一自然日作为日历上界，之后使用当日。实际日期由 CN 交易日历确定，不推算工作日。
+
+逐标的输出 `freq=30min/market=cn/asset_class=stock/<code>.pkl`，行格式为 `[完整交易时间, open, close, low, high, volume, change_pct]`。保留源时间标签，时区统一为上海本地时间；缺失 OHLCV 行跳过，不前填、不补日期、不构造价格或成交量。200 日不是 200 根 K 线，也不保证上市较晚或停牌标的有完整 200 日。
+
+整批先暂存，转换成功后逐文件原子覆盖；错误返回非零，流水线停止。成功批次中已无有效分钟数据的在册股票，其旧 30min raw / curated / chart_payload 会一并移除，避免旧窗口继续可用；不删除其他频率或资产。全市场无有效数据视为失败，不清空旧结果。这里不改变通用失效标的清理策略。
+
+仅支持 `cn / stock / 30min`，ETF、指数不使用这五字段。前端切换到不支持的资产时明确询问是否改看日K；直接请求不支持的组合返回 400，合法股票无分钟行情返回 404。详情见项目 `docs/cn-stock-30min.md`。
+
+完整流水线的状态计算成功后，会在状态写入事务内移除当前分钟缓存已不再覆盖的 CN 股票旧 30min 状态；部分更新和失败批次不触发。上线前仍须按项目标准完成全量 dump、结构对比和人工可视化审核；导出成功不代表严格极值检查或人工画线验收已通过。
