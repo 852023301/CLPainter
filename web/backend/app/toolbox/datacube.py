@@ -20,11 +20,13 @@ from CLPainter.web.backend.app.toolbox.tezhengxulie import generate_te_zheng_xu_
 from CLPainter.web.backend.app.toolbox.xianduan import (
     generate_xian_duan,
     generate_xian_duan_with_repair_loop,
+    FakeXianDuanFirst,
     promote_secondary_fakes,
     reconcile_first_segments,
     XianDuan,
     XianDuanBase,
 )
+from CLPainter.web.backend.app.toolbox.segment_roles import finalize_segment_roles
 from CLPainter.web.backend.app.toolbox.confirmed_splits import (
     apply_confirmed_splits,
 )
@@ -203,6 +205,7 @@ def postprocess_xian_duan(
     bi_list: List[BiBase],
     symbol: str | None = None,
     frequency: str | None = None,
+    *, split_parents: dict[tuple[int, int], XianDuan] | None = None,
 ) -> List[XianDuanBase]:
     """统一线段生成后的后处理，保证服务和审计脚本走同一条路径。"""
     result = reconcile_first_segments(
@@ -211,7 +214,14 @@ def postprocess_xian_duan(
         tzxl_list,
         bi_list,
     )
-    result = promote_secondary_fakes(result, tzxl_list, bi_list)
+    # Legacy First normalization may trim everything to the left. In strict mode
+    # it is safe only for leading proposals, not an internal First in an old prefix.
+    strict_roles = getattr(settings, "ENABLE_XIANDUAN_STRICT_FAKE_ROLES", False)
+    first_non_first = next((i for i, s in enumerate(result) if not isinstance(s, FakeXianDuanFirst)), len(result))
+    if strict_roles and any(isinstance(s, FakeXianDuanFirst) for s in result[first_non_first:]):
+        result = promote_secondary_fakes(result[:first_non_first], tzxl_list, bi_list) + result[first_non_first:]
+    else:
+        result = promote_secondary_fakes(result, tzxl_list, bi_list)
     if symbol is not None and frequency is not None:
         result = apply_confirmed_splits(
             result,
@@ -222,6 +232,8 @@ def postprocess_xian_duan(
         )
     if settings.ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH:
         result = search_legal_splits(result, tzxl_list, bi_list)
+    if strict_roles:
+        result = finalize_segment_roles(result, tzxl_list, bi_list, split_parents)
     for index, segment in enumerate(result):
         segment.idx = index
     return result
@@ -292,15 +304,17 @@ class _DataCache:
         # 特征序列
         self._te_zheng_xu_lie = generate_te_zheng_xu_lie(self._bi_list)
 
-        #  线段
+        # Keep the pre-repair objects only for this rebuild (not in the pickle).
+        split_parents = {} if settings.ENABLE_XIANDUAN_STRICT_FAKE_ROLES else None
         if settings.ENABLE_XIANDUAN_REPAIR_LOOP:
             self._xianduan_list = generate_xian_duan_with_repair_loop(
                 self._te_zheng_xu_lie,
                 self._bi_list,
                 use_local_resegment=settings.ENABLE_XIANDUAN_LOCAL_RESEGMENT,
+                split_parents=split_parents,
             )
         else:
-            self._xianduan_list = generate_xian_duan(self._te_zheng_xu_lie, self._bi_list)
+            self._xianduan_list = generate_xian_duan(self._te_zheng_xu_lie, self._bi_list, split_parents=split_parents)
 
         symbol = self.special_path.stem if self.special_path is not None else None
         frequency = (
@@ -315,6 +329,7 @@ class _DataCache:
             self._bi_list,
             symbol=symbol,
             frequency=frequency,
+            split_parents=split_parents,
         )
 
         # print([(i.start_bi_idx,i.end_bi_idx,type(i)) for i in self._xianduan_list])

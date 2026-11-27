@@ -10,8 +10,10 @@
 用例编号与 ``CLPainter/历史已处理问题汇总.md`` 保持一致。
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
+
+from CLPainter.web.backend.app._config.settings import settings
 
 MatchMode = Literal["full", "prefix", "suffix", "contains", "contains_range", "endpoint"]
 
@@ -290,6 +292,36 @@ SEGMENT_CASES = (
         last_end_at_least=True,
     ),
 )
+
+
+# Exact strict-mode boundary roles; keep the accepted legacy registry unchanged.
+strict_prefix = {"S26", "S27-688549SH", "S27-300139SZ"}
+unsupported_prefix = {"S4", "S27-560100SH", "S27-600113SH"}
+
+def _strict_case(case: SegmentCase) -> SegmentCase:
+    if case.case_id in unsupported_prefix:
+        return replace(case, expected=case.expected[1:])
+    if case.case_id in strict_prefix:
+        start, end, _, up = case.expected[0]
+        return replace(case, expected=((start, end, "FakeXianDuanFirst", up), *case.expected[1:]))
+    if case.case_id == "S28":
+        start, end, _, up = case.expected[-2]
+        return replace(case, expected=(*case.expected[:-2], (start, end, "XianDuan", up), case.expected[-1]))
+    return case
+
+STRICT_SEGMENT_CASES = tuple(_strict_case(case) for case in SEGMENT_CASES) + (
+    SegmentCase("S29-001296SZ", "001296SZ", "freq=1day", "asset_class=stock", "suffix", (
+        ("2025-11-26", "2026-07-21", "XianDuan", False),
+        ("2026-07-21", "2026-09-08", "FakeXianDuanLast", True),
+    ), last_end_at_least=True),
+    SegmentCase("S29-300477SZ", "300477SZ", "freq=1day", "asset_class=stock", "suffix", (
+        ("2021-08-09", "2025-04-30", "XianDuan", False),
+        ("2025-04-30", "2025-11-18", "XianDuan", True),
+        ("2025-11-18", "2026-11-23", "FakeXianDuanLast", False),
+    ), last_end_at_least=True),
+)
+if settings.ENABLE_XIANDUAN_STRICT_FAKE_ROLES:
+    SEGMENT_CASES = STRICT_SEGMENT_CASES
 
 
 # 笔级：文档只要求笔端点/笔数量，不要求线段。

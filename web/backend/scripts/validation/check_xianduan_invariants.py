@@ -15,6 +15,7 @@ from CLPainter.web.backend.app.toolbox.datacube import (  # noqa: E402
     SUPPORTED_CHART_FREQUENCIES,
     load_data_cache_pickle,
 )
+from CLPainter.web.backend.app.toolbox.segment_roles import role_error
 from CLPainter.web.backend.app.toolbox.xianduan import (  # noqa: E402
     FakeXianDuanFirst,
     FakeXianDuanLast,
@@ -112,6 +113,9 @@ def check_cache(cache_file: Path, dump_dir: Path) -> dict:
     bi_list = cache.bi_list or []
     errors = []
     for index, segment in enumerate(segments):
+        misplaced = role_error(segment, index, len(segments))
+        if misplaced:
+            errors.append((misplaced, index))
         for error in _check_segment_bounds(segment, len(bi_list)):
             errors.append((error, index))
         is_fake = isinstance(segment, (FakeXianDuanFirst, FakeXianDuanLast))

@@ -43,6 +43,9 @@ class Settings(BaseSettings):
         "ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH", "1"
     ).lower() in {"1", "true", "yes", "on"}
 
+    # Isolated candidate until the full cache and chart review are accepted.
+    ENABLE_XIANDUAN_STRICT_FAKE_ROLES: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=True,

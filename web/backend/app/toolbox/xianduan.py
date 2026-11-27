@@ -2787,6 +2787,7 @@ def _repair_xianduan_endpoint_extremes(
     bi_list: List[BiBase],
     endpoint_ops: XianDuanEndpointOps,
     repair_ops: XianDuanRepairOps,
+    split_parents: Optional[Dict[Tuple[int, int], XianDuan]] = None,
 ) -> List[XianDuanBase]:
     """线段终点必须是同向笔极值；尾部能完整反向切分时才截断。
 
@@ -2806,6 +2807,8 @@ def _repair_xianduan_endpoint_extremes(
             if index + 1 < len(repaired) and tail[-1].is_up() == repaired[index + 1].is_up():
                 index += 1
                 continue
+            if split_parents is not None and isinstance(segment, XianDuan):
+                split_parents[segment.start_bi_idx, segment.end_bi_idx] = copy.copy(segment)
             endpoint_ops.move_end(segment, extreme_idx)
             repaired[index + 1:index + 1] = tail
             index += 1
@@ -3288,7 +3291,10 @@ def _find_confirmed_xianduan_pair(
     return []
 
 
-def generate_xian_duan(tzxl_list: List[TeZhengXuLie], bi_list: List[BiBase]) -> List[XianDuanBase]:
+def generate_xian_duan(
+    tzxl_list: List[TeZhengXuLie], bi_list: List[BiBase], *,
+    split_parents: Optional[Dict[Tuple[int, int], XianDuan]] = None,
+) -> List[XianDuanBase]:
     """
     根据特征序列分型划分线段。
 
@@ -3503,7 +3509,7 @@ def generate_xian_duan(tzxl_list: List[TeZhengXuLie], bi_list: List[BiBase]) -> 
 
     # 特征序列只提供候选分界；最终结果必须校准真实极值，避免明显头尾不在极值的线段。
     xianduan_list = _repair_xianduan_extremes(xianduan_list, bi_list, tzxl_list, endpoint_ops)
-    xianduan_list = _repair_xianduan_endpoint_extremes(xianduan_list, bi_list, endpoint_ops, repair_ops)
+    xianduan_list = _repair_xianduan_endpoint_extremes(xianduan_list, bi_list, endpoint_ops, repair_ops, split_parents)
     xianduan_list = _repair_first_segment_reverse_extension(xianduan_list, tzxl_list, bi_list)
     _validate_xianduan_structure(xianduan_list, bi_list)
 
@@ -3520,13 +3526,14 @@ def generate_xian_duan_with_repair_loop(
     copy_input: bool = True,
     use_local_resegment: bool = False,
     allow_count_changing_repairs: bool = False,
+    split_parents: Optional[Dict[Tuple[int, int], XianDuan]] = None,
 ) -> List[XianDuanBase]:
     """实验性：先走旧管线，再用不变量修复循环收敛。
 
     默认管线不调用本函数；它用于 Phase 7 的新旧并行对比。
     """
     if initial_segments is None:
-        segments = generate_xian_duan(tzxl_list, bi_list)
+        segments = generate_xian_duan(tzxl_list, bi_list, split_parents=split_parents)
     elif copy_input:
         segments = copy.deepcopy(list(initial_segments))
     else:

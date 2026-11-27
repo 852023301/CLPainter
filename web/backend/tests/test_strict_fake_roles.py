@@ -1,0 +1,89 @@
+"""Regression: provisional endpoint repairs must not escape as internal fake segments."""
+
+import pytest
+
+from CLPainter.web.backend.app.toolbox import datacube as dc
+from CLPainter.web.backend.app.toolbox import xianduan as xd
+
+
+def test_internal_endpoint_repair_without_reference(monkeypatch, require_raw_data):
+    source = require_raw_data / 'freq=1day/market=cn/asset_class=fund/510230SH.pkl'
+    cache = dc._DataCache(source)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    cache.ensure_loaded()
+    segments = cache.xian_duan_list
+    assert all(not isinstance(s, xd.FakeXianDuanLast) for s in segments[:-1])
+    assert all(not isinstance(s, xd.FakeXianDuanFirst) for s in segments[1:])
+    # Keep both sides of the historical repair; never hide it by truncating the chart.
+    rows = [(s.start_bi_idx, s.end_bi_idx) for s in segments]
+    assert (219, 225) in rows and (259, 267) in rows
+    crossing = [s for s in segments if s.start_bi_idx <= 253 and s.end_bi_idx >= 237]
+    assert crossing
+    for s in crossing:
+        assert isinstance(s, xd.XianDuan)
+        real = xd.XianDuan.from_tzxl(s.left_tzxl, s.right_tzxl, cache.bi_list)
+        assert real.is_finished and (real.start_bi_idx, real.end_bi_idx) == (s.start_bi_idx, s.end_bi_idx)
+        covered = cache.bi_list[s.start_bi_idx:s.end_bi_idx + 1]
+        assert {s.start_price, s.end_price} == {min(b.low_price for b in covered), max(b.high_price for b in covered)}
+
+    rebuilt = dc._DataCache(source, reference_xian_duan_list=segments)
+    rebuilt.ensure_loaded()
+    assert [(type(s), s.start_bi_idx, s.end_bi_idx) for s in rebuilt.xian_duan_list] == [
+        (type(s), s.start_bi_idx, s.end_bi_idx) for s in segments
+    ]
+
+
+@pytest.mark.parametrize(('types', 'errors'), [
+    ([], []), ([xd.FakeXianDuanFirst], [None]), ([xd.FakeXianDuanLast], [None]),
+    ([xd.FakeXianDuanFirst, xd.FakeXianDuanLast], [None, None]),
+    ([xd.FakeXianDuanLast, xd.FakeXianDuanFirst], ['fake_last_not_terminal', 'fake_first_not_initial']),
+    ([xd.FakeXianDuanFirst] * 2, [None, 'fake_first_not_initial']),
+    ([xd.FakeXianDuanLast] * 2, ['fake_last_not_terminal', None]),
+])
+def test_boundary_roles_use_list_position_not_stored_index(types, errors):
+    from CLPainter.web.backend.app.toolbox.segment_roles import role_error
+    assert [role_error(cls(), i, len(types)) for i, cls in enumerate(types)] == errors
+
+
+@pytest.mark.parametrize(('symbol', 'asset', 'freq', 'expected'), [
+    ('159870SZ', 'fund', '1week', [xd.FakeXianDuanFirst, xd.FakeXianDuanLast]),
+    ('159307SZ', 'fund', '1day', [xd.XianDuan]),
+])
+def test_no_first_unless_its_right_boundary_can_be_confirmed(
+    monkeypatch, require_raw_data, require_curated_data, symbol, asset, freq, expected,
+):
+    path = f'freq={freq}/market=cn/asset_class={asset}/{symbol}.pkl'
+    old = dc._load_pickle_compatible(require_curated_data / path)
+    cache = dc._DataCache(require_raw_data / path, reference_xian_duan_list=old.xian_duan_list)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    cache.ensure_loaded()
+    assert [type(s) for s in cache.xian_duan_list] == expected
+
+
+def test_cannot_invent_a_parent_for_an_unconfirmed_split(monkeypatch, require_raw_data):
+    from CLPainter.web.backend.app.toolbox.segment_roles import finalize_segment_roles
+    p = require_raw_data / 'freq=1day/market=cn/asset_class=stock/002239SZ.pkl'
+    cache = dc._DataCache(p)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', False)
+    cache.ensure_loaded()
+    with pytest.raises(ValueError, match='No confirmed partition'):
+        finalize_segment_roles(cache.xian_duan_list, cache._te_zheng_xu_lie, cache.bi_list)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    new = dc._DataCache(p)
+    new.ensure_loaded()
+    parent = next(s for s in new.xian_duan_list if (s.start_bi_idx, s.end_bi_idx) == (230, 254))
+    assert type(parent) is xd.XianDuan and parent.is_finished
+    assert any((s.start_bi_idx, s.end_bi_idx) == (255, 259) for s in new.xian_duan_list)
+
+
+@pytest.mark.parametrize('symbol', ['002831SZ', '688306SH'])
+def test_prefer_a_legal_boundary_over_rollback_to_a_penetrated_parent(monkeypatch, require_raw_data, symbol):
+    from CLPainter.web.backend.scripts.validation.check_xianduan_invariants import _check_segment_extremes
+    path = require_raw_data / f'freq=30min/market=cn/asset_class=stock/{symbol}.pkl'
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    c = dc._DataCache(path)
+    c.ensure_loaded()
+    for s in c.xian_duan_list:
+        if isinstance(s, xd.XianDuan) and (s.start_bi_idx, s.end_bi_idx) in {(20, 30), (23, 47)}:
+            assert not _check_segment_extremes(s, c.bi_list)
+    assert len(c.xian_duan_list) >= 4  # retain the established suffix, not an empty chart
