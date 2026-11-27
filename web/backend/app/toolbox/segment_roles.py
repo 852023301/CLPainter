@@ -42,6 +42,68 @@ def confirmed_feature_span(
     return s if s.is_finished and not invariants.check([s]) else None
 
 
+def prepend_missing_first(
+    segments: list[XianDuanBase], features: list[TeZhengXuLie], bis: list[BiBase],
+) -> list[XianDuanBase]:
+    """Try one opposite prefix into the *start* of the first retained segment; never change the suffix."""
+    if not segments or not isinstance(segments[0], (XianDuan, FakeXianDuanLast)):
+        return segments
+    head = segments[0]
+    if isinstance(head, FakeXianDuanLast) and len(segments) != 1:
+        return segments
+    stop, up = head.start_bi_idx, not head.is_up()
+    if not 3 <= stop <= head.end_bi_idx < len(bis) or bis[stop].is_up() == up or bis[stop - 1].is_up() != up:
+        return segments
+    boundary = (head.start_time, head.start_idx, head.start_price)
+    start_of_head = bis[stop]
+    if boundary != (start_of_head.start_time, start_of_head.start_idx, start_of_head.start_price):
+        return segments
+    right = next((f for f in features if f.mid_bi_idx == stop and f.is_top() == up), None)
+    if (right is None or (right.start_time, right.start_idx, right.start_price) != boundary
+            or not 0 <= right.left_bi_idx < stop < right.right_bi_idx <= head.end_bi_idx):
+        return segments
+    bound = head.left_tzxl
+    if bound is not None and (bound.type != right.type or bound.bi_idx_list != right.bi_idx_list):
+        return segments
+    start = _fake_start_index(bis, stop - 1, up)
+    if start is None or bis[start].is_up() != up or any(start <= f.mid_bi_idx < stop for f in features):
+        return segments  # No left confirmation to relabel and no confirmed internal turn to swallow.
+    if sum(b.is_up() == up and b.start_price == bis[start].start_price for b in bis[:stop]) != 1:
+        return segments  # Do not pick an arbitrary one of several equal starting extrema.
+    covered = bis[start:stop]
+    low, high = min(b.low_price for b in covered), max(b.high_price for b in covered)
+    if low >= high or (bis[start].start_price, head.start_price) != ((low, high) if up else (high, low)):
+        return segments
+    for i in range(start, stop):
+        a, b = bis[i], bis[i + 1]
+        if (a.start_idx >= a.end_idx or a.start_time >= a.end_time or a.start_price == a.end_price
+                or a.is_up() != (a.end_price > a.start_price) or a.is_up() == b.is_up()
+                or (a.end_time, a.end_idx, a.end_price) != (b.start_time, b.start_idx, b.start_price)):
+            return segments
+    if isinstance(head, XianDuan):
+        end = next((f for f in features if f.mid_bi_idx == head.end_bi_idx + 1), None)
+        if end is None or head.right_tzxl is None or head.right_tzxl.bi_idx_list != end.bi_idx_list:
+            return segments
+        ctx = XianDuanContext(bis, features, np.array([b.high_price for b in bis]),
+                              np.array([b.low_price for b in bis]), {})
+        real = confirmed_feature_span(right, end, bis, XianDuanInvariants(ctx))
+        if bound is None or real is None or _geometry(real) != _geometry(head):
+            return segments
+    else:
+        last = bis[head.end_bi_idx]
+        tail = bis[stop:head.end_bi_idx + 1]
+        lo, hi = min(b.low_price for b in tail), max(b.high_price for b in tail)
+        if (len(tail) < 3 or lo >= hi or last.is_up() != head.is_up()
+                or (last.end_time, last.end_idx, last.end_price) != (head.end_time, head.end_idx, head.end_price)
+                or (head.start_price, head.end_price) != ((lo, hi) if head.is_up() else (hi, lo))):
+            return segments
+    first = _make_fake_first(bis, start, stop - 1, up, right)
+    if first is None or not first.is_finished:
+        return segments
+    first.supplemental = True
+    return [first, *segments]
+
+
 def finalize_segment_roles(
     segments: list[XianDuanBase], features: list[TeZhengXuLie], bis: list[BiBase],
     split_parents: dict[tuple[int, int], XianDuan] | None = None,

@@ -24,7 +24,7 @@ docker compose -p clpainter-build \
 
 ## 共用算法配置
 
-所有 `ENABLE_XIANDUAN_*` 只在项目根目录 `.env` 定义，两套服务和缓存重建任务读取同一组值。`test.env` 和 `prod.env` 不覆盖算法开关，只区分数据目录、端口等运行环境。严格首尾和同价分界均已在公共配置中开启。
+所有 `ENABLE_XIANDUAN_*` 只在项目根目录 `.env` 定义，两套服务和缓存重建任务读取同一组值。`test.env` 和 `prod.env` 不覆盖算法开关，只区分数据目录、端口等运行环境。严格首尾、同价分界和补首段（`ENABLE_XIANDUAN_PREFIX_FIRST=1`）均已在公共配置中开启；补首段仅在严格首尾开启时生效。 项目约定的缺省值与 `settings.py` 一致；`datacube.py` 直接读取解析后的配置，不另设兜底值。
 
 修改配置不会更新已有容器或迁移旧缓存。切换某个环境时，须在该环境单独重建并验证 `curated`、`chart_payload` 和最新选股状态，保留回滚点，不覆盖历史选股结果。
 

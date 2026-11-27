@@ -102,10 +102,8 @@ def test_second_category_failure_is_not_bypassed_by_promotion():
 
 def test_pipeline_normalizes_after_the_last_split_producer(monkeypatch):
     bis, features, fakes = components()
-    monkeypatch.setattr(dc, 'settings', SimpleNamespace(
-        ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=True,
-        ENABLE_XIANDUAN_STRICT_FAKE_ROLES=True,
-    ))
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH', True)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
     monkeypatch.setattr(dc, 'reconcile_first_segments', lambda segments, *args: segments)
     monkeypatch.setattr(dc, 'promote_secondary_fakes', lambda segments, *args: segments)
     monkeypatch.setattr(dc, 'apply_confirmed_splits', lambda segments, *args: segments)
@@ -170,23 +168,23 @@ def test_fake_first_still_promotes_from_right_to_left():
 
 def test_disabled_flag_preserves_the_legacy_pipeline(monkeypatch):
     bis, features, fakes = components()
-    monkeypatch.setattr(dc, 'settings', SimpleNamespace(
-        ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=False,
-        ENABLE_XIANDUAN_STRICT_FAKE_ROLES=False,
-    ))
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH', False)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', False)
     result = dc.postprocess_xian_duan(fakes, None, features, bis)
     assert all(before is after for before, after in zip(fakes, result))
     assert all(type(segment) is xd.FakeXianDuanLast for segment in result)
 
 
-def test_candidate_flag_defaults_to_disabled(tmp_path, monkeypatch):
+def test_strict_roles_default_on_and_allow_explicit_opt_out(tmp_path, monkeypatch):
     import dotenv
     monkeypatch.delenv('ENABLE_XIANDUAN_STRICT_FAKE_ROLES', raising=False)
     monkeypatch.setattr(dotenv, 'load_dotenv', lambda **kwargs: None)
     monkeypatch.chdir(tmp_path)
     path = Path(dc.__file__).resolve().parents[1] / '_config' / 'settings.py'
     namespace = runpy.run_path(str(path))
-    assert namespace['settings'].ENABLE_XIANDUAN_STRICT_FAKE_ROLES is False
+    assert namespace['settings'].ENABLE_XIANDUAN_STRICT_FAKE_ROLES is True
+    monkeypatch.setenv('ENABLE_XIANDUAN_STRICT_FAKE_ROLES', '0')
+    assert namespace['Settings'](_env_file=None).ENABLE_XIANDUAN_STRICT_FAKE_ROLES is False
 
 
 @pytest.mark.parametrize('count', [2, 3])

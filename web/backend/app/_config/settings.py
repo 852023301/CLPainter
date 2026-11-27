@@ -32,20 +32,13 @@ class Settings(BaseSettings):
     CACHE_DUMP_DIR: str = os.getenv("CACHE_DUMP_DIR", str(DEFAULT_DATA_ROOT / "dump" / "curated"))
     DB_PATH: str = os.getenv("DB_PATH", str(DEFAULT_DATA_ROOT / "instrument.db"))
 
-    # Phase 7 实验开关
-    ENABLE_XIANDUAN_REPAIR_LOOP: bool = os.getenv(
-        "ENABLE_XIANDUAN_REPAIR_LOOP", "0"
-    ).lower() in {"1", "true", "yes", "on"}
-    ENABLE_XIANDUAN_LOCAL_RESEGMENT: bool = os.getenv(
-        "ENABLE_XIANDUAN_LOCAL_RESEGMENT", "0"
-    ).lower() in {"1", "true", "yes", "on"}
-    ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH: bool = os.getenv(
-        "ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH", "1"
-    ).lower() in {"1", "true", "yes", "on"}
-
-    # Isolated candidate until the full cache and chart review are accepted.
-    ENABLE_XIANDUAN_STRICT_FAKE_ROLES: bool = False
-    ENABLE_XIANDUAN_EQUAL_EXTREME_SEAMS: bool = False
+    # 与项目根目录 .env 保持一致；显式环境变量由 BaseSettings 优先读取。
+    ENABLE_XIANDUAN_REPAIR_LOOP: bool = False
+    ENABLE_XIANDUAN_LOCAL_RESEGMENT: bool = False
+    ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH: bool = True
+    ENABLE_XIANDUAN_STRICT_FAKE_ROLES: bool = True
+    ENABLE_XIANDUAN_EQUAL_EXTREME_SEAMS: bool = True
+    ENABLE_XIANDUAN_PREFIX_FIRST: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",

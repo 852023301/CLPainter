@@ -27,7 +27,7 @@ from CLPainter.web.backend.app.toolbox.xianduan import (
     XianDuan,
     XianDuanBase,
 )
-from CLPainter.web.backend.app.toolbox.segment_roles import finalize_segment_roles
+from CLPainter.web.backend.app.toolbox.segment_roles import finalize_segment_roles, prepend_missing_first
 from CLPainter.web.backend.app.toolbox.confirmed_splits import (
     apply_confirmed_splits,
 )
@@ -210,6 +210,9 @@ def postprocess_xian_duan(
     equal_extremes: EqualExtremeGroups | None = None,
 ) -> List[XianDuanBase]:
     """统一线段生成后的后处理，保证服务和审计脚本走同一条路径。"""
+    if (reference_segments and isinstance(reference_segments[0], FakeXianDuanFirst)
+            and reference_segments[0].supplemental):
+        reference_segments = reference_segments[1:]
     result = reconcile_first_segments(
         segments,
         reference_segments,
@@ -218,7 +221,7 @@ def postprocess_xian_duan(
     )
     # Legacy First normalization may trim everything to the left. In strict mode
     # it is safe only for leading proposals, not an internal First in an old prefix.
-    strict_roles = getattr(settings, "ENABLE_XIANDUAN_STRICT_FAKE_ROLES", False)
+    strict_roles = settings.ENABLE_XIANDUAN_STRICT_FAKE_ROLES
     first_non_first = next((i for i, s in enumerate(result) if not isinstance(s, FakeXianDuanFirst)), len(result))
     if strict_roles and any(isinstance(s, FakeXianDuanFirst) for s in result[first_non_first:]):
         result = promote_secondary_fakes(result[:first_non_first], tzxl_list, bi_list) + result[first_non_first:]
@@ -239,6 +242,8 @@ def postprocess_xian_duan(
         if equal_extremes:
             result, features = resolve_equal_extreme_seams(result, features, bi_list, equal_extremes, reference_segments)
         result = finalize_segment_roles(result, features, bi_list, split_parents)
+        if settings.ENABLE_XIANDUAN_PREFIX_FIRST:
+            result = prepend_missing_first(result, features, bi_list)
         if features is not tzxl_list:
             # Publish the same confirmed representatives as the segments, only after the final guard.
             tzxl_list[:] = features

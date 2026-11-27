@@ -123,6 +123,9 @@ class FakeXianDuanLast(XianDuanBase):
 class FakeXianDuanFirst(XianDuanBase):
     """最早的假线段"""
 
+    # A derived display prefix is re-evaluated, never inherited as historical evidence.
+    supplemental: bool = field(init=False, default=False, repr=False, compare=False)
+
     # 右侧特征序列(由 make_fake_first_xd_extend 事后填充)
     right_tzxl: Optional[TeZhengXuLie] = field(init=False, default=None)
 

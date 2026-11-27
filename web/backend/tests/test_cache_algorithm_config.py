@@ -20,13 +20,36 @@ FLAGS = (
 ACCEPTED = (False, False, True)
 
 
-def test_settings_defaults_to_the_accepted_algorithm_switches(tmp_path, monkeypatch):
-    for name in FLAGS:
+ALL_FLAGS = FLAGS + (
+    "ENABLE_XIANDUAN_STRICT_FAKE_ROLES",
+    "ENABLE_XIANDUAN_EQUAL_EXTREME_SEAMS",
+    "ENABLE_XIANDUAN_PREFIX_FIRST",
+)
+
+
+def test_six_algorithm_defaults_match_the_shared_env(tmp_path, monkeypatch):
+    from CLPainter.web.backend.app.toolbox import datacube
+
+    for name in ALL_FLAGS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(dotenv, "load_dotenv", lambda **_kwargs: None)
     monkeypatch.chdir(tmp_path)
-    namespace = runpy.run_path(str(BACKEND / "app/_config/settings.py"))
-    assert tuple(getattr(namespace["settings"], name) for name in FLAGS) == ACCEPTED
+    config = runpy.run_path(str(BACKEND / "app/_config/settings.py"))["settings"]
+    env = dotenv.dotenv_values(BACKEND.parents[1] / ".env", interpolate=False)
+    expected = ACCEPTED + (True, True, True)
+    assert tuple(env[name] for name in ALL_FLAGS) == tuple(str(int(value)) for value in expected)
+    assert tuple(getattr(config, name) for name in ALL_FLAGS) == expected
+    assert tuple(datacube.settings.__class__.model_fields[name].default for name in ALL_FLAGS) == expected
+
+
+def test_process_can_override_all_six_shared_flags(monkeypatch):
+    from CLPainter.web.backend.app._config.settings import Settings
+
+    expected = tuple(not v for v in ACCEPTED + (True, True, True))
+    for name, value in zip(ALL_FLAGS, expected):
+        monkeypatch.setenv(name, str(int(value)))
+    cfg = Settings(_env_file=BACKEND.parents[1] / ".env")
+    assert tuple(getattr(cfg, name) for name in ALL_FLAGS) == expected
 
 
 @pytest.mark.parametrize("flags", list(itertools.product((False, True), repeat=3)))
