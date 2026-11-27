@@ -10,11 +10,7 @@
 ./deploy/build.sh
 ```
 
-生产与测试使用同一个镜像 tag，只需要构建一次。镜像版本统一在项目根目录的 `.env` 中配置：
-
-```dotenv
-IMAGE_TAG=3.0
-```
+生产与测试共用同一份镜像，只构建一次。镜像只在 `docker-compose.yml` 声明，版本只在项目根目录 `.env` 的 `IMAGE_TAG` 设置；两个环境的 override 不覆盖 `image` 或 `build`。跨主机部署时，先分发同一个已验证的镜像版本，不按环境重复构建。
 
 构建脚本只读取公共 `.env` 和 `docker-compose.yml`，不依赖 `prod.env` 或 `test.env`：
 
@@ -25,6 +21,12 @@ docker compose -p clpainter-build \
 ```
 
 生产和测试启动时仍分别加载 `.env + prod.env`、`.env + test.env`，两个环境文件不再重复定义 `IMAGE_TAG`。
+
+## 共用算法配置
+
+所有 `ENABLE_XIANDUAN_*` 只在项目根目录 `.env` 定义，两套服务和缓存重建任务读取同一组值。`test.env` 和 `prod.env` 不覆盖算法开关，只区分数据目录、端口等运行环境。严格首尾和同价分界均已在公共配置中开启。
+
+修改配置不会更新已有容器或迁移旧缓存。切换某个环境时，须在该环境单独重建并验证 `curated`、`chart_payload` 和最新选股状态，保留回滚点，不覆盖历史选股结果。
 
 ## 测试环境
 

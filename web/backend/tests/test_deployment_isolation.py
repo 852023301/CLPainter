@@ -57,3 +57,32 @@ def test_environment_paths_stay_under_the_mounted_data_root(environment):
     values = dict(line.split("=", 1) for line in text.splitlines() if line and not line.startswith("#"))
     for name in ("DATA_DIR", "OLD_DATA_DIR", "CACHE_DUMP_DIR", "DB_PATH"):
         assert root in Path(values[name]).parents, (name, values[name])
+
+
+@pytest.mark.parametrize("environment", DATA_ROOTS)
+def test_environments_inherit_the_shared_image(environment):
+    shared = service("docker-compose.yml")
+    assert "IMAGE_TAG" in shared["image"]
+    override = service(f"docker-compose.{environment}.yml")
+    assert "image" not in override and "build" not in override
+    text = (PROJECT_DIR / "deploy" / "env" / f"{environment}.env").read_text(encoding="utf-8")
+    keys = {line.split("=", 1)[0].strip() for line in text.splitlines() if "=" in line and not line.startswith("#")}
+    assert not any(key.endswith("IMAGE_TAG") for key in keys)
+
+
+@pytest.mark.parametrize("environment", DATA_ROOTS)
+def test_algorithm_switches_are_shared(environment):
+    from dotenv import dotenv_values
+
+    prefix = "ENABLE_XIANDUAN_"
+    shared = dotenv_values(PROJECT_DIR / ".env", interpolate=False)
+    required = {prefix + name for name in (
+        "REPAIR_LOOP", "LOCAL_RESEGMENT", "LEGAL_SPLIT_SEARCH", "STRICT_FAKE_ROLES", "EQUAL_EXTREME_SEAMS",
+    )}
+    assert required <= {key for key, value in shared.items() if key.startswith(prefix) and value}
+    env_file = f"deploy/env/{environment}.env"
+    assert not any(key.startswith(prefix) for key in dotenv_values(PROJECT_DIR / env_file, interpolate=False))
+    override = service(f"docker-compose.{environment}.yml")
+    assert ".env" in service("docker-compose.yml").get("env_file", []) + override.get("env_file", [])
+    for layer in (service("docker-compose.yml"), override):
+        assert not any(key.startswith(prefix) for key in layer.get("environment", {}))
