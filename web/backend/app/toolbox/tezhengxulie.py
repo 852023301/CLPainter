@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import List, Tuple, Optional, Union
 from enum import Enum
 from collections import deque
+from itertools import groupby
 import numpy as np
 import pandas as pd
 
@@ -134,33 +135,31 @@ def _find_confirmation(bi_list: List[BiBase], idx: int, is_bottom: bool) -> Opti
     return None
 
 
-def _filter_extreme_sequences(sequences: List[TeZhengXuLie]) -> List[TeZhengXuLie]:
-    """连续同向特征序列只保留更极值的一个。"""
-    filtered: List[TeZhengXuLie] = []
-    is_top = True
-    temp: List[TeZhengXuLie] = []
-    for tzxl in sequences:
-        if tzxl.is_top() == is_top:
-            temp.append(tzxl)
-            continue
-        if temp:
-            filtered.append(
-                max(temp, key=lambda item: item.high_price)
-                if is_top
-                else min(temp, key=lambda item: item.low_price)
-            )
-        is_top = not is_top
-        temp = [tzxl]
-    if temp:
-        filtered.append(
-            max(temp, key=lambda item: item.high_price)
-            if is_top
-            else min(temp, key=lambda item: item.low_price)
-        )
+# Keyed by the original (earliest) representative's pen index. Only exact
+# equal winners of ONE consecutive same-direction run belong together.
+EqualExtremeGroups = dict[int, tuple[TeZhengXuLie, ...]]
+
+
+def _filter_extreme_sequences(
+    sequences: List[TeZhengXuLie], equal_extremes: Optional[EqualExtremeGroups] = None,
+) -> List[TeZhengXuLie]:
+    filtered = []
+    for is_top, members in groupby(sequences, key=TeZhengXuLie.is_top):
+        group = list(members)
+        price = (lambda f: f.high_price) if is_top else (lambda f: f.low_price)
+        winner = (max if is_top else min)(group, key=price)
+        filtered.append(winner)
+        if equal_extremes is not None and len(group) > 1:
+            extreme = price(winner)
+            tied = tuple(f for f in group if price(f) == extreme)
+            if len(tied) > 1:
+                equal_extremes[winner.mid_bi_idx] = tied
     return filtered
 
 
-def generate_te_zheng_xu_lie(bi_list: List[BiBase]) -> List[TeZhengXuLie]:
+def generate_te_zheng_xu_lie(
+    bi_list: List[BiBase], *, equal_extremes: Optional[EqualExtremeGroups] = None,
+) -> List[TeZhengXuLie]:
     """生成笔特征序列。"""
     sequences: List[TeZhengXuLie] = []
     for idx in range(2, len(bi_list) - 2):
@@ -205,7 +204,7 @@ def generate_te_zheng_xu_lie(bi_list: List[BiBase]) -> List[TeZhengXuLie]:
                 )
             )
 
-    filtered = _filter_extreme_sequences(sequences)
+    filtered = _filter_extreme_sequences(sequences, equal_extremes)
     if not np.all(np.diff([tzxl.is_top() for tzxl in filtered]) != 0):
         raise RuntimeError("不满足特征序列顶底交替的要求")
     for i, tzxl in enumerate(filtered):

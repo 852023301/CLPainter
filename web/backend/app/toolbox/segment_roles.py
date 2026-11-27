@@ -24,6 +24,24 @@ def _geometry(segment: XianDuanBase) -> tuple:
             segment.start_time, segment.end_time, segment.start_price, segment.end_price, segment.is_up())
 
 
+def confirmed_feature_span(
+    left: TeZhengXuLie | None, right: TeZhengXuLie | None, bis: list[BiBase], invariants: XianDuanInvariants,
+) -> XianDuan | None:
+    """Build a real span only from present, opposite, confirmed feature boundaries."""
+    if left is None or right is None or left.type == right.type:
+        return None
+    start, stop = left.mid_bi_idx, right.mid_bi_idx
+    if not 0 <= start < stop <= len(bis) or stop - start < 3:
+        return None
+    s = XianDuan.from_tzxl(left, right, bis)
+    covered = bis[start:stop]
+    low, high = min(b.low_price for b in covered), max(b.high_price for b in covered)
+    a, b = (low, high) if s.is_up() else (high, low)
+    if abs(s.start_price - a) > 1e-8 or abs(s.end_price - b) > 1e-8:
+        return None
+    return s if s.is_finished and not invariants.check([s]) else None
+
+
 def finalize_segment_roles(
     segments: list[XianDuanBase], features: list[TeZhengXuLie], bis: list[BiBase],
     split_parents: dict[tuple[int, int], XianDuan] | None = None,
@@ -40,18 +58,7 @@ def finalize_segment_roles(
 
     @lru_cache(None)
     def confirmed(start, stop):
-        left, right = by_pen.get(start), by_pen.get(stop)
-        if left is None or right is None or left.type == right.type or not 0 <= start < stop <= len(bis) or stop - start < 3:
-            return None
-        s = XianDuan.from_tzxl(left, right, bis)
-        covered = bis[start:stop]
-        low, high = min(b.low_price for b in covered), max(b.high_price for b in covered)
-        a, b = (low, high) if s.is_up() else (high, low)
-        if abs(s.start_price - a) > 1e-8 or abs(s.end_price - b) > 1e-8:
-            return None
-        if not s.is_finished or invariants.check([s]):
-            return None
-        return s
+        return confirmed_feature_span(by_pen.get(start), by_pen.get(stop), bis, invariants)
 
     def exact(s):
         real = confirmed(s.start_bi_idx, s.end_bi_idx + 1)

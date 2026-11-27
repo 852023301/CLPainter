@@ -16,7 +16,8 @@ import pandas as pd
 from CLPainter.web.backend.app._config.settings import settings
 from CLPainter.web.backend.app.toolbox.bi import generate_bi, Bi, BiBase
 from CLPainter.web.backend.app.toolbox.fenxing import generate_fenxing, FenXing
-from CLPainter.web.backend.app.toolbox.tezhengxulie import generate_te_zheng_xu_lie, TeZhengXuLie
+from CLPainter.web.backend.app.toolbox.tezhengxulie import EqualExtremeGroups, generate_te_zheng_xu_lie, TeZhengXuLie
+from CLPainter.web.backend.app.toolbox.equal_extreme_seams import resolve_equal_extreme_seams
 from CLPainter.web.backend.app.toolbox.xianduan import (
     generate_xian_duan,
     generate_xian_duan_with_repair_loop,
@@ -206,6 +207,7 @@ def postprocess_xian_duan(
     symbol: str | None = None,
     frequency: str | None = None,
     *, split_parents: dict[tuple[int, int], XianDuan] | None = None,
+    equal_extremes: EqualExtremeGroups | None = None,
 ) -> List[XianDuanBase]:
     """统一线段生成后的后处理，保证服务和审计脚本走同一条路径。"""
     result = reconcile_first_segments(
@@ -233,7 +235,13 @@ def postprocess_xian_duan(
     if settings.ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH:
         result = search_legal_splits(result, tzxl_list, bi_list)
     if strict_roles:
-        result = finalize_segment_roles(result, tzxl_list, bi_list, split_parents)
+        features = tzxl_list
+        if equal_extremes:
+            result, features = resolve_equal_extreme_seams(result, features, bi_list, equal_extremes, reference_segments)
+        result = finalize_segment_roles(result, features, bi_list, split_parents)
+        if features is not tzxl_list:
+            # Publish the same confirmed representatives as the segments, only after the final guard.
+            tzxl_list[:] = features
     for index, segment in enumerate(result):
         segment.idx = index
     return result
@@ -302,7 +310,10 @@ class _DataCache:
             self._bi_zhongshu_raw_list = generate_zhongshu_from_bi(self._bi_list)
 
         # 特征序列
-        self._te_zheng_xu_lie = generate_te_zheng_xu_lie(self._bi_list)
+        equal_extremes = {} if (
+            settings.ENABLE_XIANDUAN_STRICT_FAKE_ROLES and settings.ENABLE_XIANDUAN_EQUAL_EXTREME_SEAMS
+        ) else None
+        self._te_zheng_xu_lie = generate_te_zheng_xu_lie(self._bi_list, equal_extremes=equal_extremes)
 
         # Keep the pre-repair objects only for this rebuild (not in the pickle).
         split_parents = {} if settings.ENABLE_XIANDUAN_STRICT_FAKE_ROLES else None
@@ -330,6 +341,7 @@ class _DataCache:
             symbol=symbol,
             frequency=frequency,
             split_parents=split_parents,
+            equal_extremes=equal_extremes,
         )
 
         # print([(i.start_bi_idx,i.end_bi_idx,type(i)) for i in self._xianduan_list])

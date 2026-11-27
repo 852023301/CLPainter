@@ -45,6 +45,7 @@ class Settings(BaseSettings):
 
     # Isolated candidate until the full cache and chart review are accepted.
     ENABLE_XIANDUAN_STRICT_FAKE_ROLES: bool = False
+    ENABLE_XIANDUAN_EQUAL_EXTREME_SEAMS: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",
