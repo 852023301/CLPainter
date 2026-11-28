@@ -87,3 +87,18 @@ def test_prefer_a_legal_boundary_over_rollback_to_a_penetrated_parent(monkeypatc
         if isinstance(s, xd.XianDuan) and (s.start_bi_idx, s.end_bi_idx) in {(20, 30), (23, 47)}:
             assert not _check_segment_extremes(s, c.bi_list)
     assert len(c.xian_duan_list) >= 4  # retain the established suffix, not an empty chart
+
+
+def test_rolling_window_rejects_penetrated_parent_and_retains_suffix(replay_source, monkeypatch):
+    from CLPainter.web.backend.scripts.validation.check_xianduan_invariants import _check_segment_extremes
+
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    cache = dc._DataCache(replay_source('688306SH', '30min', '2026-11-27'))
+    xs = cache.xian_duan_list
+    assert [(type(s), s.start_bi_idx, s.end_bi_idx) for s in xs] == [
+        (xd.FakeXianDuanFirst, 41, 47), (xd.XianDuan, 48, 78),
+        (xd.XianDuan, 79, 83), (xd.FakeXianDuanLast, 84, 88),
+    ]
+    assert (xs[0].start_price, xs[0].end_price) == (8.29, 10.92) and xs[0].is_finished
+    assert not any(_check_segment_extremes(s, cache.bi_list) for s in xs)
+    xd._validate_xianduan_structure(xs, cache.bi_list)

@@ -7,7 +7,7 @@ from CLPainter.web.backend.app.toolbox import datacube as dc, xianduan as xd
 
 
 @pytest.mark.parametrize('code,freq,start,stop,up', [
-    ('688755SH', '1day', 1, 6, True), ('003041SZ', '1week', 0, 7, False),
+    ('003041SZ', '1week', 0, 7, False),
     ('000615SZ', '1month', 0, 5, False),
 ])
 def test_recover_first_from_pens_not_old_last(code, freq, start, stop, up, require_raw_data,
@@ -112,3 +112,49 @@ def test_prefix_default_and_explicit_opt_out(monkeypatch):
     assert Settings(_env_file=None).ENABLE_XIANDUAN_PREFIX_FIRST is True
     monkeypatch.setenv('ENABLE_XIANDUAN_PREFIX_FIRST', '0')
     assert Settings(_env_file=None).ENABLE_XIANDUAN_PREFIX_FIRST is False
+
+
+@pytest.mark.parametrize('as_of,added', [('2026-11-25', True), ('2026-11-27', False)])
+def test_daily_prefix_depends_on_unused_pens(replay_source, monkeypatch, as_of, added):
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    old = dc._DataCache(replay_source('688755SH', '1day', '2026-11-25'))
+    fs = {f.mid_bi_idx: f for f in old.te_zheng_xu_lie_list}
+    # Minimal original reference: the mislabeled leading Last and the first real anchor.
+    reference = [xd._make_fake_last(old.bi_list, 0, 5, True), xd.XianDuan.from_tzxl(fs[6], fs[23], old.bi_list)]
+    raw = replay_source('688755SH', '1day', as_of)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_PREFIX_FIRST', False)
+    before = dc._DataCache(raw, reference_xian_duan_list=reference).xian_duan_list
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_PREFIX_FIRST', True)
+    result = dc._DataCache(raw, reference_xian_duan_list=reference).xian_duan_list
+
+    def signature(s):
+        return (type(s), s.start_bi_idx, s.end_bi_idx, s.start_time, s.end_time, s.start_price, s.end_price, s.is_up())
+
+    if added:
+        first = result[0]
+        assert type(first) is xd.FakeXianDuanFirst and first.supplemental and first.is_finished and first.is_up()
+        assert (first.start_bi_idx, first.end_bi_idx, first.start_price, first.end_price) == (1, 5, 43.49, 54.96)
+        assert result[1].start_bi_idx == 6 and not result[1].is_up()
+        assert list(map(signature, result[1:])) == list(map(signature, before))
+    else:
+        tail, = result
+        assert type(tail) is xd.FakeXianDuanLast and not tail.is_up()
+        assert (tail.start_bi_idx, tail.end_bi_idx, tail.end_price) == (0, 28, 21.85)
+        assert list(map(signature, result)) == list(map(signature, before))
+
+
+def test_live_daily_prefix_never_drops_the_suffix(require_raw_data, require_curated_data, monkeypatch):
+    from CLPainter.web.backend.scripts.validation.snapshot_structures import canonical_xianduan
+
+    path = 'freq=1day/market=cn/asset_class=stock/688755SH.pkl'
+    reference = dc._load_pickle_compatible(require_curated_data / path).reference_xian_duan_list
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_PREFIX_FIRST', False)
+    before = dc._DataCache(require_raw_data / path, reference_xian_duan_list=reference).xian_duan_list
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_PREFIX_FIRST', True)
+    after = dc._DataCache(require_raw_data / path, reference_xian_duan_list=reference).xian_duan_list
+    added = len(after) - len(before)
+    assert added in (0, 1)
+    if added:
+        assert type(after[0]) is xd.FakeXianDuanFirst and after[0].supplemental and after[0].is_finished
+    assert list(map(canonical_xianduan, after[added:])) == list(map(canonical_xianduan, before))

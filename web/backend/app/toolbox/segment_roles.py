@@ -264,9 +264,24 @@ def finalize_segment_roles(
                 if left is None or right is None or left.type == right.type:
                     continue
                 original = XianDuan.from_tzxl(left, right, bis)
-                if original.is_finished and _geometry(original) == _geometry(parent):
+                if not original.is_finished or _geometry(original) != _geometry(parent):
+                    continue
+                if any(v.code == "penetrates_start" for v in invariants.check([original])):
+                    # An invalidated parent cannot anchor the prefix. Only rebase
+                    # inside that parent, directly into the intact real suffix.
+                    if b >= hi or not isinstance(fixed[b], XianDuan):
+                        continue
+                    stop = end + 1
+                    begin = _fake_start_index(bis, end, parent.is_up())
+                    if begin is None or begin < start or fixed[b].start_bi_idx != stop:
+                        continue
+                    first = boundary_edge(begin, stop, first=True)
+                    if first is None or first.is_up() == fixed[b].is_up():
+                        continue
+                    a, replacement = lo, [first]
+                else:
                     replacement = [original]
-                    break
+                break
         if replacement is None:
             raise ValueError(f"No confirmed partition around internal segment {segments[i].start_time}")
         # Work on private lists; do not mutate inherited or fresh segment geometry.
