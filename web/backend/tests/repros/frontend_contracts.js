@@ -647,10 +647,10 @@ const cases = [
     {id: 'cache_freshness_observation', kind: 'observation', async run(evidence) {
         const requests = []; const restored = [];
         const options = {dimensions: [], states: []};
-        const scope = context({screenerState: {options, filters: {frequency: '1day'}, results: {count: 1, results: [{code: 'FROM_EARLIER_SESSION'}]}}, screenerOptionsReady: false, renderScreenerFilters() {}, renderScreenerResults: (payload, settings) => restored.push({payload, settings}), requestScreener: async url => { requests.push(url); return options; }, saveScreenerState: updates => { scope.screenerState = {...scope.screenerState, ...updates}; }, syncScreenerPresetControls() {}, screenerFilters: {appendChild() {}}, document: {createElement: () => ({})}});
+        const scope = context({screenerOptionsEpoch: 0, screenerState: {options, filters: {frequency: '1day'}, results: {count: 1, results: [{code: 'FROM_EARLIER_SESSION'}]}}, screenerOptionsReady: false, renderScreenerFilters() {}, renderScreenerResults: (payload, settings) => restored.push({payload, settings}), requestScreener: async url => { requests.push(url); return options; }, saveScreenerState: updates => { scope.screenerState = {...scope.screenerState, ...updates}; }, syncScreenerPresetControls() {}, screenerFilters: {appendChild() {}}, document: {createElement: () => ({})}});
         vm.runInContext(declaration('loadScreenerOptions', true), scope);
         await vm.runInContext('loadScreenerOptions()', scope);
-        Object.assign(evidence, {restored_codes: restored.flatMap(item => item.payload.results.map(row => row.code)), request_paths: requests, fresh_query_calls: requests.filter(url => url.endsWith('/query')).length, cache_payload_keys: Object.keys(scope.screenerState.results), note: 'Observation only: expiry/version policy has not been selected; no invented TTL assertion.'});
+        Object.assign(evidence, {restored_codes: restored.flatMap(item => item.payload.results.map(row => row.code)), request_paths: requests, fresh_query_calls: requests.filter(url => url.endsWith('/query')).length, cache_payload_keys: Object.keys(scope.screenerState.results), note: 'This probe isolates option loading. Result freshness and navigation are exercised in frontend_screener_freshness.js.'});
     }},
 ];
 (async () => {

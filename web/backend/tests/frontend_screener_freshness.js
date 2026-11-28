@@ -16,17 +16,19 @@ function environment() {
             if (server.failVersion) throw new Error('version offline');
             return {ok: true, status: 200, json: async () => ({data_version: server.version})};
         }
+        if (url.endsWith('/options') && server.failOptions) throw new Error('options offline');
         const response = await original(url, config);
         if (url.endsWith('/query') && response.ok) return {...response, json: async () => clone(server.queryPayload || result({queried_at: new Date(NOW).toISOString()}))};
         return response;
     };
     return server;
 }
+const resultHandoff = () => new Map([['screener:last-clicked', 'AAA'], ['screener:results-scroll', '40']]);
 async function page(server, cached, changes = {}) {
-    const storage = new Map();
-    if (cached !== null) storage.set('screener:state', JSON.stringify({filters, results: cached}));
-    storage.set('screener:results-scroll', '40');
-    const clock = {now: NOW}; const events = {}, timers = [];
+    const storage = changes.storage || new Map();
+    if (cached != null) storage.set('screener:state', JSON.stringify({filters, results: cached}));
+    if (!changes.storage) storage.set('screener:results-scroll', '40');
+    const clock = {now: changes.now ?? NOW}; const events = {}, timers = [];
     const value = await boot(server, storage, context => {
         context.Date = class extends Date { static now() { return clock.now; } };
         context.window.addEventListener = (name, fn) => events[name] = fn;
@@ -40,12 +42,91 @@ function names(value) { return value.elements.screenerResults.textContent; }
 function queryCount(server) { return server.requests.filter(r => r.url.endsWith('/query')).length; }
 async function check(value) { await vm.runInContext('restoreScreenerCache()', value.context); await flush(); }
 const cases = [
-    ['valid cache is checked before restoring', async () => { const s = environment(); s.holdVersion = true; const p = await page(s, result()); assert(!names(p).includes('Cached Alpha')); assert.equal(s.versionCalls, 1); s.releaseVersion(); await flush(); assert(names(p).includes('Cached Alpha')); assert.equal(queryCount(s), 0); assert.equal(p.elements.screenerResults.scrollTop, 40); assert(p.elements.screenerCacheStatus.textContent.includes('2026')); }],
+    ['fresh snapshot is marked unverified until the version returns', async () => { const s = environment(); s.holdVersion = true; const p = await page(s, result(), {storage: resultHandoff()}); assert(names(p).includes('Cached Alpha')); assert(p.elements.screenerCacheStatus.textContent.includes('核验中')); assert(!p.elements.screenerCacheStatus.textContent.includes('已核对')); assert.equal(s.versionCalls, 1); s.releaseVersion(); await flush(); assert(names(p).includes('Cached Alpha')); assert.equal(queryCount(s), 0); assert.equal(p.elements.screenerResults.scrollTop, 40); assert(p.elements.screenerCacheStatus.textContent.includes('2026')); }],
+    ['ordinary reload waits for verification before presenting old rows', async () => {
+        const s = environment(); s.holdVersion = true; const p = await page(s, result());
+        const hiddenWhilePending = !names(p).includes('Cached Alpha');
+        s.releaseVersion(); await flush();
+        assert(hiddenWhilePending); assert(names(p).includes('Cached Alpha')); assert.equal(queryCount(s), 0);
+    }],
     ['changed version clears old names and scroll', async () => { const s = environment(); s.version = 'version-B'; const p = await page(s, result()); assert(!names(p).includes('Cached Alpha')); assert(names(p).includes('重新查询')); assert.equal(JSON.parse(p.storage.get('screener:state')).results, null); assert.equal(p.field('second_point_type').value, '0'); assert.equal(p.storage.has('screener:results-scroll'), false); assert.equal(queryCount(s), 0); }],
     ['legacy unversioned cache is never shown', async () => { const s = environment(); const cached = result(); delete cached.data_version; const p = await page(s, cached); assert(!names(p).includes('Cached Alpha')); assert(names(p).includes('重新查询')); assert.equal(queryCount(s), 0); }],
     ['expired cache is rejected without network query', async () => { const s = environment(); const p = await page(s, result({queried_at: new Date(NOW - 5 * 60 * 1000 - 1).toISOString()})); assert(!names(p).includes('Cached Alpha')); assert(names(p).includes('重新查询')); assert.equal(queryCount(s), 0); }],
     ['future or malformed timestamps are not trusted', async () => { for (const timestamp of ['invalid', new Date(NOW + 10 * 60 * 1000).toISOString()]) { const p = await page(environment(), result({queried_at: timestamp})); assert(!names(p).includes('Cached Alpha')); assert(names(p).includes('重新查询')); } }],
-    ['metadata failure is not mistaken for an empty result', async () => { const s = environment(); s.failVersion = true; const p = await page(s, result()); assert(!names(p).includes('Cached Alpha')); assert(names(p).includes('无法确认')); assert(!names(p).includes('没有匹配')); assert(!p.elements.screenerRun.disabled); assert.equal(queryCount(s), 0); }],
+    ['version failure retains the snapshot and position; retry does not rerun the query', async () => {
+        const s = environment(); s.failVersion = true;
+        const p = await page(s, result(), {storage: resultHandoff()});
+        assert(names(p).includes('Cached Alpha')); assert(!names(p).includes('没有匹配'));
+        assert.deepEqual(JSON.parse(p.storage.get('screener:state')).results, result());
+        assert(p.elements.screenerCacheStatus.textContent.includes('版本未核验'));
+        assert(!p.elements.screenerRun.disabled); assert.equal(p.elements.screenerCacheRetry.hidden, false);
+        const row = p.elements.screenerResults.children[1]; p.elements.screenerResults.scrollTop = 71;
+        s.failVersion = false; await p.elements.screenerCacheRetry.click(); await flush();
+        assert.strictEqual(p.elements.screenerResults.children[1], row);
+        assert.equal(p.elements.screenerResults.scrollTop, 71); assert(p.elements.screenerCacheRetry.hidden);
+        assert(p.elements.screenerCacheStatus.textContent.includes('已核对')); assert.equal(queryCount(s), 0);
+    }],
+    ['ordinary offline reload preserves a retryable cache without presenting it as verified', async () => {
+        const s = environment(); s.failVersion = true; const p = await page(s, result());
+        assert(!names(p).includes('Cached Alpha')); assert(!names(p).includes('没有匹配'));
+        assert.deepEqual(JSON.parse(p.storage.get('screener:state')).results, result());
+        s.failVersion = false; s.version = 'changed'; await p.elements.screenerCacheRetry.click(); await flush();
+        assert.equal(JSON.parse(p.storage.get('screener:state')).results, null);
+        assert(names(p).includes('已更新')); assert(p.elements.screenerCacheRetry.hidden); assert.equal(queryCount(s), 0);
+    }],
+    ['options outage on the destination is independent of result restoration', async () => {
+        const s = environment(); const a = await page(s, result());
+        a.elements.screenerResults.scrollTop = 18; await a.elements.screenerResults.children[1].click();
+        s.failOptions = true;
+        const b = await page(s, null, {storage: a.storage, now: NOW + 10000});
+        assert(names(b).includes('Cached Alpha')); assert(names(b).includes('最近'));
+        assert.equal(b.elements.screenerResults.scrollTop, 18); assert.equal(b.field('second_point_type').value, '0');
+        assert(b.elements.screenerRun.disabled); assert(b.elements.screenerCacheStatus.textContent.includes('已核对'));
+        const row = b.elements.screenerResults.children[1]; s.failOptions = false;
+        await b.elements.screenerFilters.querySelectorAll('button')[0].click(); await flush();
+        assert(!b.elements.screenerRun.disabled); assert.strictEqual(b.elements.screenerResults.children[1], row);
+        assert.equal(queryCount(s), 0);
+    }],
+    ['rapid navigation ignores interrupted and stale old-page checks on shared storage', async () => {
+        const s = environment(); const a = await page(s, null);
+        await a.elements.screenerRun.click(); const saved = JSON.parse(a.storage.get('screener:state')).results;
+        a.clock.now += 10000; s.holdVersion = true; const lateA = a.events.focus(); await flush();
+        a.elements.screenerResults.scrollTop = 51; await a.elements.screenerResults.children[1].click();
+        const calls = s.versionCalls, releaseA = s.releaseVersion;
+        await a.timers[0].fn(); await flush(); // A poll between clicking and pagehide must not consume the handoff.
+        s.failVersion = true; releaseA(); await lateA; s.failVersion = false;
+        assert.equal(s.versionCalls, calls);
+        assert.deepEqual(JSON.parse(a.storage.get('screener:state')).results, saved);
+        s.holdVersion = true; const b = await page(s, null, {storage: a.storage, now: a.clock.now});
+        assert(names(b).includes('最近')); assert.equal(b.elements.screenerResults.scrollTop, 51);
+        b.elements.screenerResults.scrollTop = 72; await b.elements.screenerResults.children[1].click();
+        s.version = 'late-mismatch'; s.releaseVersion(); await flush(); s.version = saved.data_version;
+        const c = await page(s, null, {storage: b.storage, now: a.clock.now + 1000});
+        assert.deepEqual(JSON.parse(c.storage.get('screener:state')).results, saved);
+        assert(names(c).includes('最近')); assert.equal(c.elements.screenerResults.scrollTop, 72); assert.equal(queryCount(s), 1);
+    }],
+    ['back-forward cache resumes from the destination state, not a discarded old result', async () => {
+        const s = environment(), a = await page(s, result());
+        s.holdVersion = true; const old = a.events.focus(); await flush();
+        a.events.pagehide({persisted:true});
+        const b = await page(s, null, {storage:a.storage}); await b.elements.screenerReset.click();
+        await a.events.pageshow({persisted:true}); s.releaseVersion(); await old; await flush();
+        assert(!names(a).includes('Cached Alpha')); assert(names(a).includes('选择条件后点击确认'));
+        assert.equal(JSON.parse(b.storage.get('screener:state')).results, null);
+        await a.elements.screenerRun.click(); assert(names(a).includes('Cached Alpha'));
+        s.version = 'changed'; await a.events.focus(); assert(!names(a).includes('Cached Alpha'));
+    }],
+    ['invalid cached rows cannot break page startup', async () => {
+        const s = environment(); const p = await page(s, result({results: [null]}));
+        assert.equal(JSON.parse(p.storage.get('screener:state')).results, null);
+        assert(names(p).includes('重新查询')); assert.equal(s.versionCalls, 0);
+    }],
+    ['failed validation cannot extend an expired snapshot', async () => {
+        const s = environment(); s.holdVersion = true; const p = await page(s, result());
+        p.clock.now += 5 * 60 * 1000; s.failVersion = true; s.releaseVersion(); await flush();
+        assert.equal(JSON.parse(p.storage.get('screener:state')).results, null); assert(!names(p).includes('Cached Alpha'));
+        assert(names(p).includes('过期')); assert.equal(queryCount(s), 0);
+    }],
     ['successful empty result can be restored', async () => { const s = environment(); const p = await page(s, result({count: 0, results: []})); assert.equal(s.versionCalls, 1); assert(names(p).includes('没有匹配')); assert.equal(queryCount(s), 0); }],
     ['late validation cannot replace a new query', async () => { const s = environment(); s.holdVersion = true; const p = await page(s, result()); s.queryPayload = result({results: [{code: 'NEW', display_name: 'New query result', asset_class: 'stock', frequencies: ['1day'], url: '/chart?symbol=NEW'}], data_version: 'version-B', queried_at: new Date(NOW).toISOString()}); await p.elements.screenerRun.click(); assert(names(p).includes('New query result')); s.version = 'version-B'; s.releaseVersion(); await flush(); assert(names(p).includes('New query result')); assert.equal(queryCount(s), 1); }],
     ['reset invalidates a held validation', async () => { const s = environment(); s.holdVersion = true; const p = await page(s, result()); await p.elements.screenerReset.click(); s.releaseVersion(); await flush(); assert(!names(p).includes('Cached Alpha')); assert(names(p).includes('选择条件后点击确认')); assert.equal(queryCount(s), 0); }],

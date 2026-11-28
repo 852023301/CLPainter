@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {installStorage, declaration, readTemplate} = require('./frontend_storage_harness.js');
 const html = readTemplate(process.argv[2]);
-const ids = ['screenerCacheStatus', 'screenerPanel', 'screenerFilters', 'screenerRun', 'screenerCancel', 'screenerReset', 'screenerResults',
+const ids = ['screenerCacheStatus', 'screenerCacheRetry', 'screenerPanel', 'screenerFilters', 'screenerRun', 'screenerCancel', 'screenerReset', 'screenerResults',
     'screenerCollapse', 'screenerExpand', 'screenerResizer', 'screenerPresetSelect', 'screenerPresetName',
     'screenerPresetSave', 'screenerPresetApply', 'screenerPresetUpdate', 'screenerPresetDelete',
     'screenerPresetNew', 'screenerPresetCreatePanel', 'screenerPresetCancel', 'screenerPresetStatus', 'screenerPresetRetry', 'screenerRealtimeTab', 'screenerHistoryTab', 'screenerRealtimePanel', 'screenerHistoryPanel', 'screenerHistoryLink', 'screenerHistoryPreset', 'screenerHistoryVersion', 'screenerHistoryRefresh', 'screenerHistoryPage', 'screenerHistoryStatus', 'screenerHistoryChartHint', 'screenerHistorySummary', 'screenerHistoryResults', 'screenerHistoryViewResults', 'screenerHistoryViewAdded', 'screenerHistoryViewRemoved', 'screenerHistoryViewRetained'];

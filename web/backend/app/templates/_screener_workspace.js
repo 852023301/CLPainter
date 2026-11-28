@@ -6,6 +6,7 @@
     const screenerReset = document.getElementById('screenerReset');
     const screenerResults = document.getElementById('screenerResults');
     const screenerCacheStatus = document.getElementById('screenerCacheStatus');
+    const screenerCacheRetry = document.getElementById('screenerCacheRetry');
     const screenerCollapse = document.getElementById('screenerCollapse');
     const screenerExpand = document.getElementById('screenerExpand');
     const screenerResizer = document.getElementById('screenerResizer');
@@ -28,7 +29,8 @@
     let screenerResize = null;
     const SCREENER_STATE_KEY = 'screener:state';
     const SCREENER_CACHE_MAX_AGE_MS = 5 * 60 * 1000;
-    let screenerCacheEpoch = 0;
+    let screenerLeavingPage = false;
+    let screenerOptionsEpoch = 0;
     let screenerCacheRequest = null;
     let displayedScreenerCache = null;
     // 点击结果跳转前记录滚动位置，目标页渲染选股结果后一次性恢复
@@ -129,7 +131,8 @@
         });
     };
 
-    const setScreenerCacheStatus = message => {
+    const setScreenerCacheStatus = (message, canRetry = false) => {
+        screenerCacheRetry.hidden = !canRetry;
         screenerCacheStatus.textContent = message;
         screenerCacheStatus.hidden = !message;
     };
@@ -143,12 +146,13 @@
     const cacheableScreenerResult = payload => {
         if (!payload || !Array.isArray(payload.results) || !Number.isInteger(payload.count)
             || payload.count !== payload.results.length || typeof payload.data_version !== 'string'
-            || !payload.data_version.trim() || typeof payload.queried_at !== 'string') return false;
+            || !payload.data_version.trim() || typeof payload.queried_at !== 'string'
+            || !payload.results.every(row => row && typeof row.code === 'string' && typeof row.url === 'string'
+                && Array.isArray(row.frequencies))) return false;
         const age = Date.now() - Date.parse(payload.queried_at);
         return Number.isFinite(age) && age >= -60000 && age < SCREENER_CACHE_MAX_AGE_MS;
     };
     const cancelScreenerCacheCheck = () => {
-        screenerCacheEpoch += 1;
         screenerCacheRequest = null;
         displayedScreenerCache = null;
     };
@@ -166,66 +170,74 @@
     };
     const restoreScreenerCache = () => {
         const cached = screenerState?.results;
-        if (!cached || !screenerOptionsReady || screenerQueryBusy) return;
+        if (!cached || screenerLeavingPage || screenerQueryBusy) return;
         if (!cacheableScreenerResult(cached)) {
             discardScreenerCache('上次选股结果已过期或缺少有效版本，请点击确认重新查询');
             return;
         }
         if (screenerCacheRequest?.cached === cached) return screenerCacheRequest.promise;
-        const check = {cached, epoch: screenerCacheEpoch};
+        const check = {cached};
         screenerCacheRequest = check;
+        const queriedAt = '查询时间：' + new Date(cached.queried_at).toLocaleString('zh-CN', {hour12: false});
+        const displaySnapshot = () => {
+            if (displayedScreenerCache === cached) return;
+            renderScreenerResults(screenerState.results, {restoreScroll: true});
+            displayedScreenerCache = cached;
+        };
+        // 只有结果链接会同时留下点击标的和一次性滚动位置（包括 0）。普通打开仍先核验。
+        if (lsGetString(SCREENER_LAST_CLICKED_KEY, '') && lsGetString(SCREENER_SCROLL_KEY, '') !== '') displaySnapshot();
         if (displayedScreenerCache !== cached) showScreenerCacheMessage('正在核验上次选股结果，请稍候');
-        setScreenerCacheStatus('正在核验选股数据版本…');
-        const current = () => check.epoch === screenerCacheEpoch && screenerState?.results === cached && !screenerQueryBusy;
+        setScreenerCacheStatus(queriedAt + '；版本核验中…');
         check.promise = (async () => {
+            let version;
             try {
                 const metadata = await requestScreener('/api/v1/test_api/stock_screener/version', {cache: 'no-store'});
-                if (!current()) return;
-                if (typeof metadata?.data_version !== 'string' || !metadata.data_version.trim()) throw new Error('无效版本响应');
-                if (metadata.data_version !== cached.data_version) {
-                    discardScreenerCache('选股数据已更新，上次结果已失效，请点击确认重新查询');
-                    return;
-                }
-                if (!cacheableScreenerResult(cached)) {
-                    discardScreenerCache('上次选股结果已过期，请点击确认重新查询');
-                    return;
-                }
-                if (displayedScreenerCache !== cached) {
-                    renderScreenerResults(screenerState.results, {restoreScroll: true});
-                    displayedScreenerCache = cached;
-                }
-                setScreenerCacheStatus('查询时间：' + new Date(cached.queried_at).toLocaleString('zh-CN', {hour12: false}) + '；数据版本已核对');
-            } catch (_) {
-                if (current()) discardScreenerCache('暂时无法确认选股数据版本，请点击确认重新查询');
-            } finally {
-                if (screenerCacheRequest === check) screenerCacheRequest = null;
+                version = metadata?.data_version;
+            } catch (_) { /* 请求中断不等于数据版本发生变化。 */ }
+            if (screenerCacheRequest !== check || screenerState?.results !== cached) return;
+            if (!cacheableScreenerResult(cached)) {
+                discardScreenerCache('上次选股结果已过期，请点击确认重新查询');
+            } else if (typeof version !== 'string' || !version.trim()) {
+                if (displayedScreenerCache !== cached) showScreenerCacheMessage('上次名单已保留，请重试版本核验');
+                setScreenerCacheStatus(queriedAt + '；版本未核验，保留上次名单', true);
+            } else if (version !== cached.data_version) {
+                discardScreenerCache('选股数据已更新，上次结果已失效，请点击确认重新查询');
+            } else {
+                displaySnapshot();
+                setScreenerCacheStatus(queriedAt + '；数据版本已核对');
             }
-        })();
+        })().finally(() => {
+            if (screenerCacheRequest === check) screenerCacheRequest = null;
+        });
         return check.promise;
     };
 
     const loadScreenerOptions = async () => {
+        const epoch = ++screenerOptionsEpoch;
         if (screenerState?.options) renderScreenerFilters(screenerState.options);
-        if (screenerState?.results) showScreenerCacheMessage('正在核验上次选股结果，请稍候');
+        else screenerFilters.textContent = '';
         try {
             const payload = await requestScreener('/api/v1/test_api/stock_screener/options', {cache: 'no-store'});
-            const optionsChanged = JSON.stringify(payload) !== JSON.stringify(screenerState?.options);
-            saveScreenerState({options: payload});
-            if (optionsChanged) renderScreenerFilters(payload);
+            if (epoch !== screenerOptionsEpoch) return;
+            if (JSON.stringify(payload) !== JSON.stringify(screenerState?.options)) {
+                if (!screenerLeavingPage) saveScreenerState({options: payload});
+                renderScreenerFilters(payload);
+            }
             screenerOptionsReady = true;
-            syncScreenerPresetControls();
-            await restoreScreenerCache();
         } catch (error) {
+            if (epoch !== screenerOptionsEpoch) return;
             screenerOptionsReady = false;
-            screenerFilters.textContent = '';
             const message = document.createElement('div');
             message.className = 'screener-empty';
             message.textContent = '选股选项加载失败: ' + error.message;
             screenerFilters.appendChild(message);
-            if (screenerState?.results) discardScreenerCache('暂时无法确认选股数据版本，请点击确认重新查询');
-        } finally {
-            syncScreenerPresetControls();
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = '重试加载筛选条件';
+            retry.addEventListener('click', loadScreenerOptions);
+            screenerFilters.appendChild(retry);
         }
+        syncScreenerPresetControls();
     };
 
     const renderScreenerPlaceholder = () => {
@@ -286,6 +298,9 @@
                 lsSetString(SCREENER_SCROLL_KEY, String(screenerResults.scrollTop));
                 lsSetString(SCREENER_LAST_CLICKED_KEY, item.code);
                 row.classList.add('screener-result-latest');
+                // 在 pagehide 前就停止旧页的轮询，避免消耗将交给目标页的滚动位置。
+                screenerLeavingPage = true;
+                cancelScreenerCacheCheck();
                 window.location.assign(item.url);
             });
             screenerResults.appendChild(row);
@@ -451,6 +466,7 @@
 
     const runScreener = async () => {
         if (screenerPresetBusy || screenerQueryBusy || !screenerOptionsReady) return;
+        screenerLeavingPage = false; // 如果导航被用户取消，本页仍可开始新的查询。
         const filters = collectScreenerFilters();
         const controller = new AbortController();
         screenerQueryController = controller;
@@ -614,13 +630,35 @@
     }
     loadScreenerPresets();
     loadScreenerOptions();
+    screenerCacheRetry.addEventListener('click', () => {
+        screenerLeavingPage = false;
+        return restoreScreenerCache();
+    });
+    restoreScreenerCache();
     const recheckScreenerCache = () => {
         if (document.visibilityState === 'hidden') return;
         return restoreScreenerCache();
     };
     if (typeof window.addEventListener === 'function') {
         window.addEventListener('focus', recheckScreenerCache);
-        window.addEventListener('pageshow', recheckScreenerCache);
+        window.addEventListener('pagehide', () => {
+            screenerLeavingPage = true;
+            ++screenerOptionsEpoch;
+            cancelScreenerCacheCheck();
+        });
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) {
+                screenerLeavingPage = false;
+                // 从浏览器后退缓存返回，别用旧页面内存覆盖刚查询或重置过的名单。
+                screenerState = readScreenerState();
+                if (!screenerState?.results) {
+                    renderScreenerPlaceholder();
+                    setScreenerCacheStatus('');
+                }
+                loadScreenerOptions();
+            }
+            return recheckScreenerCache();
+        });
     }
     if (typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', recheckScreenerCache);
     if (typeof window.setInterval === 'function') window.setInterval(recheckScreenerCache, 60000);
