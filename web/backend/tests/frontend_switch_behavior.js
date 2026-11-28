@@ -58,7 +58,7 @@ function prepareScript(source, frequency, settings = {}) {
         ['let bollData = null;', 'let bollData = [];'],
         ['let rsiData = null;', 'let rsiData = [];'],
         ['const indicatorParams = null;', 'const indicatorParams = {ma:{periods:[5,10]},boll:{n:26,k:2},rsi:{periods:[6,12,24]},macd:{short:12,long:26,mid:9}};'],
-        ['const currentPrecision = null;', 'const currentPrecision = 2;'],
+        ['const currentPrecision = null;', 'const currentPrecision = ' + (settings.precision ?? 2) + ';'],
         ['const currentSymbol = null;', 'const currentSymbol = ' + JSON.stringify(settings.symbol || 'AAA') + ';'],
         ['const currentFrequency = null;', `const currentFrequency = ${JSON.stringify(frequency)};`],
         ['const currentMarket = null;', 'const currentMarket = ' + JSON.stringify(settings.market || 'market=cn') + ';'],
@@ -456,6 +456,7 @@ async function boot(frequency, storageSeed, storageFault = 'available', settings
         },
         URLSearchParams, AbortController,
         Event: class { constructor(type) { this.type = type; } },
+        ResizeObserver: settings.ResizeObserver,
         fetch: async (url, options = {}) => {
             requests.push({url: String(url), method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null});
             if (settings.beforeResponse) await settings.beforeResponse(url, options);
@@ -473,6 +474,7 @@ async function boot(frequency, storageSeed, storageFault = 'available', settings
                     return {data: [{trade_datetime: '2024-01-02', position: 'aboveBar', color: '#111', shape: 'arrowUp', text: '缺口'}]};
                 }
                 if (module === 'ma') {
+                    if (settings.ma) return {data: settings.ma};
                     return {data: [{key: 'MA5', color: '#e11', values: [{time: '2024-01-02', value: 10}, {time: '2024-01-03', value: 11}]}, {key: 'MA10', color: '#19e', values: [{time: '2024-01-02', value: 9}, {time: '2024-01-03', value: 10}]}]};
                 }
                 if (module === 'macd') return {data: {lines: [], stats: [], markers: []}};
@@ -522,6 +524,56 @@ function assert(condition, message) {
     if (!condition) throw new Error(message);
 }
 
+async function checkMaReadout() {
+    const times = [1704187800, 1704189600, 1704191400];
+    const candles = times.map(time => ({time, open: 9, high: 12, low: 8, close: 10}));
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const observed = new Map();
+    class ResizeObserver {
+        constructor(callback) { this.callback = callback; }
+        observe(element) { observed.set(element, this.callback); }
+        unobserve(element) { observed.delete(element); }
+    }
+    const page = await boot('freq=30min', {}, 'available', {
+        ResizeObserver,
+        candles, precision: 3, ma: [
+            {key: 'MA5', color: '#e11', values: [{time: times[0], value: 0}, {time: times[1], value: 9.1234}]},
+            {key: 'MA10', color: '#19e', values: [{time: times[2], value: 10.1}]},
+        ], beforeResponse: url => String(url).endsWith('module=ma') ? gate : undefined,
+    });
+    const get = id => page.document.getElementById(id);
+    const row = get('maReadout'), more = get('maReadoutMore'), chips = () => get('maReadoutItems').children;
+    assert(row && row.hidden, 'No MA selected: readout should occupy no space');
+    assert(!page.requests.some(r => r.url.endsWith('module=ma')), 'Do not fetch MA for a hidden readout');
+    setChecked(get('maSelectAll'), true);
+    const move = (chart, time) => chart.emitCrosshair({time, point: time == null ? undefined : {x: 8, y: 8}, seriesData: new Map()});
+    move(page.charts[1], times[1]);
+    setChecked(checkbox(page.document, 'maItems', 'MA10'), false);
+    release(); await flush();
+    assert(!row.hidden && chips().length === 1 && chips()[0].textContent.includes('9.123'), 'Late data must use the active subchart time and selection');
+    assert(get('maReadoutTime').textContent === '2024-01-02 10:00', 'Intraday cursor needs minutes');
+    assert(chips()[0].querySelector('.ma-swatch').style.backgroundColor === '#e11', 'Use the actual MA line color');
+    assert(checkbox(page.document, 'maItems', 'MA5').parentNode.querySelector('span').style.backgroundColor === '#e11', 'Menu and readout must agree on color');
+    move(page.charts[0], times[0]);
+    assert(chips()[0].textContent.includes('0.000'), 'Zero is a valid MA');
+    setChecked(get('maSelectAll'), true); await flush();
+    assert(chips()[1].textContent.includes('—'), 'Warm-up has no historical value');
+    move(page.charts[0], undefined);
+    assert(get('maReadoutTime').textContent === '最新 K 线' && chips()[0].textContent.includes('—') && chips()[1].textContent.includes('10.100'), 'Leaving restores exactly the last candle, not the last available MA');
+    assert(page.charts[0].series.filter(s => ['#e11', '#19e'].includes(s.options.color)).every(s => s.options.lastValueVisible === false), 'No duplicate MA axis labels');
+    const body = get('maReadoutBody');
+    chips().forEach(chip => { chip.clientWidth = 80; }); more.clientWidth = 42;
+    body.clientWidth = 150; observed.get(body)(); // Sidebar drag, no window resize.
+    assert(!more.hidden && more.textContent === '+1' && chips()[1].classList.contains('ma-clipped'), 'Narrow row must show the exact overflow count');
+    more.dispatch('click');
+    assert(more.getAttribute('aria-expanded') === 'true' && !chips()[1].classList.contains('ma-clipped'), 'Expand must reveal the omitted periods');
+    more.dispatch('click'); body.clientWidth = 200; observed.get(body)();
+    assert(more.hidden && !chips()[1].classList.contains('ma-clipped'), 'Widening the workspace must restore the periods');
+    setChecked(get('maSelectAll'), false);
+    assert(row.hidden && page.requests.filter(r => r.url.endsWith('module=ma')).length === 1, 'Hiding all removes the row without extra MA requests');
+}
+
 if (require.main === module) (async () => {
     if (process.argv[3] === '--storage-probe') {
         const mode = process.argv[4] || 'available';
@@ -548,10 +600,15 @@ if (require.main === module) (async () => {
         console.log(JSON.stringify({mode, charts: page.charts.length, queries: 1, ui_usable: true}));
         return;
     }
+    await checkMaReadout();
     const first = await boot('freq=1day', {'ma:MA5': '1', 'layer:bi': '0', 'gaps:visible': '1'});
     const main = first.charts[0];
     const candle = main.series.find(series => series.kind === 'candle');
     const ma5 = main.series.find(series => series.options.color === '#e11');
+    const latest = first.document.getElementById('maReadout');
+    assert(!latest.hidden && latest.textContent.includes('11.00'), 'Restore the saved selection at the latest daily candle');
+    main.emitCrosshair({time: {year: 2024, month: 1, day: 2}, point: {x: 8, y: 8}, seriesData: new Map()});
+    assert(latest.textContent.includes('2024-01-02') && latest.textContent.includes('10.00'), 'BusinessDay cursor must match the daily MA');
     assert(ma5 && ma5.options.visible === true, '已保存的均线在新周期没有自动显示');
     assert(first.storage.get('ma:MA5') === '1', '均线开关没有按共通键保存');
     setChecked(checkbox(first.document, 'maItems', 'MA5'), false);

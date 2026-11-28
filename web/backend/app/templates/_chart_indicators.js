@@ -1,4 +1,97 @@
+        function createMaReadout(lastTime, precision) {
+            const root = document.getElementById('maReadout');
+            const caption = document.getElementById('maReadoutTime');
+            const body = document.getElementById('maReadoutBody');
+            const list = document.getElementById('maReadoutItems');
+            const more = document.getElementById('maReadoutMore');
+            const data = new Map();
+            let entries = [], expanded = false, cursor = null;
+
+            // 日线既可能是 YYYY-MM-DD，也可能已经被图表库转换为 BusinessDay；分钟线保留秒级时间戳。
+            const timeKey = time => time && typeof time === 'object'
+                ? `${time.year}-${String(time.month).padStart(2, '0')}-${String(time.day).padStart(2, '0')}` : time;
+            const latest = timeKey(lastTime);
+            // 最新/历史切换时，给日期（或日期+时分）预留同一列，避免后面的读数跳动。
+            caption.style.minWidth = formatDateTime(latest).length + 'ch';
+
+            function fit() {
+                if (root.hidden) return;
+                const available = body.getBoundingClientRect().width;
+                const widths = entries.map(({chip}) => chip.getBoundingClientRect().width);
+                more.hidden = widths.reduce((sum, width) => sum + width, 0) <= available;
+                if (more.hidden) expanded = false;
+                let remaining = available - (more.hidden ? 0 : more.getBoundingClientRect().width);
+                let omitted = 0;
+                entries.forEach(({chip}, index) => {
+                    remaining -= widths[index];
+                    const clipped = !more.hidden && remaining < 0;
+                    if (clipped) omitted++;
+                    chip.classList.toggle('ma-clipped', clipped && !expanded);
+                });
+                const label = expanded ? '收起' : '+' + omitted;
+                if (more.textContent !== label) more.textContent = label;
+                more.setAttribute('aria-expanded', String(expanded));
+                more.setAttribute('aria-label', expanded ? '收起均线读数' : `展开其余 ${omitted} 条均线读数`);
+            }
+            const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+            if (observer) observer.observe(body);
+            else window.addEventListener('resize', fit);
+            more.addEventListener('click', () => { expanded = !expanded; fit(); });
+
+            function render() {
+                if (root.hidden) return;
+                const time = cursor ?? latest;
+                const label = cursor == null ? '最新 K 线' : formatDateTime(cursor);
+                if (caption.textContent !== label) caption.textContent = label;
+                for (const {key, value} of entries) {
+                    const series = data.get(key);
+                    const price = series?.values.get(time);
+                    const text = Number.isFinite(price) ? price.toFixed(precision) : '—';
+                    if (value.textContent !== text) value.textContent = text;
+                }
+                if (!observer) fit();
+            }
+            return {
+                setTime(time) {
+                    const next = timeKey(time) ?? null;
+                    if (cursor === next) return;
+                    cursor = next;
+                    render();
+                },
+                setData(item) {
+                    const values = new Map();
+                    for (const point of item.values) values.set(timeKey(point.time), point.value);
+                    data.set(item.key, {color: item.color, values});
+                    const entry = entries.find(e => e.key === item.key);
+                    if (entry) entry.swatch.style.backgroundColor = item.color;
+                    render();
+                },
+                setSelection(keys) {
+                    entries.forEach(({chip}) => observer?.unobserve(chip));
+                    list.textContent = '';
+                    entries = keys.map(key => {
+                        const chip = document.createElement('span');
+                        chip.className = 'ma-chip';
+                        const swatch = document.createElement('span');
+                        swatch.className = 'ma-swatch';
+                        swatch.setAttribute('aria-hidden', 'true');
+                        if (data.has(key)) swatch.style.backgroundColor = data.get(key).color;
+                        const value = document.createElement('strong');
+                        chip.append(swatch, document.createTextNode(key + ' '), value);
+                        list.appendChild(chip);
+                        observer?.observe(chip);
+                        return {key, chip, swatch, value};
+                    });
+                    root.hidden = entries.length === 0;
+                    if (root.hidden) expanded = false;
+                    render();
+                    if (observer) fit();
+                },
+            };
+        }
+
         const maSeriesMap = {};
+        const maReadout = createMaReadout(candleData[candleData.length - 1].time, currentPrecision);
         const maPeriods = (indicatorParams.ma || {}).periods || [];
         const chartModulePromises = {};
 
@@ -56,7 +149,7 @@
                 const series = chart.addLineSeries({
                     color: moduleItem.color,
                     lineWidth: 1,
-                    lastValueVisible: true,
+                    lastValueVisible: false,
                     priceLineVisible: false,
                     lineStyle: 0,
                     crosshairMarkerVisible: true,
@@ -64,6 +157,8 @@
                 });
                 series.setData(moduleItem.values);
                 maSeriesMap[moduleItem.key] = series;
+                maReadout.setData(moduleItem);
+                item.setSwatchColor?.(moduleItem.color);
             }).catch(error => console.error(error));
         }
 
@@ -123,6 +218,7 @@
                 const list = Array.from(boxes());
                 selectAll.checked = list.length > 0 && list.every(b => b.checked);
                 selectAll.indeterminate = list.some(b => b.checked) && !selectAll.checked;
+                cfg.onSelectionChange?.(list.filter(b => b.checked).map(b => b.dataset.key));
             };
 
             cfg.data.forEach((item, index) => {
@@ -141,6 +237,7 @@
                 dot.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;background:" + item.color + ";margin-right:6px;vertical-align:middle;";
                 lbl.appendChild(cb);
                 lbl.appendChild(dot);
+                if (cfg.prefix === 'ma:') item.setSwatchColor = color => { dot.style.backgroundColor = color; };
                 lbl.appendChild(document.createTextNode(item.label));
                 itemsContainer.appendChild(lbl);
                 if (cfg.seriesMap[item.key]) cfg.seriesMap[item.key].applyOptions({ visible });
@@ -176,12 +273,13 @@
             dropdownId: 'maDropdown',
             itemsId: 'maItems',
             selectAllId: 'maSelectAll',
-            data: maPeriods.map((period, index) => ({
+            data: maPeriods.map(period => ({
                 key: `MA${period}`,
                 label: `MA${period}`,
-                color: `hsl(${(index * 27) % 360},65%,45%)`,
+                color: '#aaa', // 颜色随均线按需加载，不显示与实线无关的猜测色。
             })),
             seriesMap: maSeriesMap,
+            onSelectionChange: maReadout.setSelection,
             prefix: 'ma:',
             defaultVisible: false,
         });

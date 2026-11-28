@@ -728,6 +728,55 @@
             border: 1px solid #e6e6e6;
         }
 
+        .ma-readout:not([hidden]) {
+            display: flex;
+            align-items: baseline;
+            gap: 12px;
+            flex: none;
+            padding: 4px 8px;
+            background: white;
+            color: #24292f;
+            font-size: 12px;
+            line-height: 24px;
+            font-variant-numeric: tabular-nums;
+        }
+        .ma-readout-time { flex: none; color: #525963; white-space: nowrap; }
+        .ma-readout-body {
+            position: relative;
+            display: flex;
+            align-items: center;
+            flex: 1;
+            flex-wrap: wrap;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .ma-readout-items { display: contents; }
+        .ma-chip { flex: none; padding-right: 12px; white-space: nowrap; }
+        /* 移出排版但保留自然宽度，侧栏拖动或读数变宽后还能正确计算 +N。 */
+        .ma-chip.ma-clipped { position: absolute; left: 0; visibility: hidden; }
+        .ma-swatch {
+            display: inline-block;
+            width: 12px;
+            height: 3px;
+            margin: 0 4px 3px 0;
+            border-radius: 2px;
+            background: #aaa;
+        }
+        .ma-readout-more {
+            flex: none;
+            width: 44px;
+            height: 24px;
+            padding: 0;
+            border: 1px solid #ccd1d6;
+            border-radius: 4px;
+            background: white;
+            color: #374151;
+            font: inherit;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .ma-readout-more:focus-visible { outline-offset: -3px; }
+
         .range-box {
             position: absolute;
             z-index: 4;
@@ -1523,6 +1572,13 @@
 
     <div class="workspace-scroll">
     {% include "_instrument_classification.html" %}
+    <div id="maReadout" class="ma-readout" role="group" aria-label="均线读数" hidden>
+        <span id="maReadoutTime" class="ma-readout-time"></span>
+        <div id="maReadoutBody" class="ma-readout-body">
+            <span id="maReadoutItems" class="ma-readout-items"></span>
+            <button id="maReadoutMore" class="ma-readout-more" type="button" aria-expanded="false" aria-controls="maReadoutItems" hidden></button>
+        </div>
+    </div>
     <div id="chart">
         <div class="ohlc-tooltip" id="ohlcTooltip"></div>
     </div>
@@ -2887,9 +2943,11 @@
             }
         }
 
-        // 响应式宽度和主图高度
+        // 读数行展开/收起也会改变主图高度，不一定伴随窗口 resize。
+        const chartSizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resizeMainChart) : null;
+        chartSizeObserver?.observe(chartContainer);
         window.addEventListener('resize', () => {
-            resizeMainChart();
+            if (!chartSizeObserver) resizeMainChart();
             panels.forEach(p => p.chart.applyOptions({ width: p.container.clientWidth }));
         });
 
@@ -2942,6 +3000,7 @@
 
         // Tooltip 更新函数
         function updateTooltip(param, series) {
+            maReadout.setTime(param.point ? param.time : null);
             if (param.point === undefined || !param.time) {
                 tooltip.style.display = 'none';
                 return;

@@ -220,6 +220,7 @@ function moduleResponse(data, overrides = {}) {
 function retryContext(fetcher) {
     const h = concurrencyContext(); const {scope, state, meta} = h;
     const storage = new Map(); state.network = []; state.markers = [];
+    scope.maReadout = {setData() {}}; // DOM presentation is exercised by frontend_switch_behavior.js.
     Object.assign(scope, {currentSymbol: 'SAMPLE', currentFrequency: 'freq=1day', currentMarket: 'market=cn', currentAssetClass: 'asset_class=stock', chart: meta.chart, showGapsToggle: {checked: false},
         lsGetBool: (key, fallback) => storage.has(key) ? storage.get(key) === '1' : fallback,
         lsSetBool: (key, value) => storage.set(key, value ? '1' : '0'),
