@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
 from CLPainter.web.backend.app.db import base, models
@@ -143,6 +143,22 @@ def widget(response):
 
 def get(client, symbol="300750SZ", **params):
     return client.get(URL, params={"symbol": symbol, "market": "cn", "asset_class": "stock", **params})
+
+
+def test_chart_note_entry_is_per_instrument_without_eager_note_queries(chart_page):
+    client, engine, _, _ = chart_page
+    statements = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def record(_conn, _cursor, statement, _params, _ctx, _many):
+        statements.append(statement.lower())
+
+    for frequency, asset_class, expected in (("1day", "stock", 1), ("1week", "stock", 1), ("1day", "index", 4)):
+        response = get(client, frequency=frequency, asset_class=asset_class)
+        assert response.status_code == 200
+        assert f"window.currentInstrumentId = {expected};" in response.text
+        assert 'id="noteOpen"' in response.text and 'id="noteDialog"' in response.text
+    assert not any("instrument_note" in query for query in statements)
 
 
 def test_chart_displays_industries_regions_and_all_concepts(chart_page):
@@ -279,7 +295,7 @@ def test_missing_classification_table_does_not_break_existing_charts(chart_page)
 
 
 @pytest.mark.parametrize(
-    "resource", ["templates/_instrument_classification.html", "static/css/instrument-classification.css", "templates/_chart_workspace.js", "templates/_frontend_requests.js", "templates/_screener_workspace.js", "templates/_chart_indicators.js"]
+    "resource", ["templates/_instrument_classification.html", "static/css/instrument-classification.css", "templates/_chart_workspace.js", "templates/_frontend_requests.js", "templates/_instrument_notes.js", "templates/_screener_workspace.js", "templates/_chart_indicators.js"]
 )
 def test_component_updates_invalidate_page_and_asset_versions(chart_page, resource):
     client, _, _, app_dir = chart_page

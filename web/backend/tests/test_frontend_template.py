@@ -119,6 +119,7 @@ class FrontendTemplateTest(unittest.TestCase):
     def test_frontend_feature_modules_are_separate_leaf_fragments(self):
         expected = {
             "_frontend_requests.js": "function requestJson(",
+            "_instrument_notes.js": "function initInstrumentNotes(",
             "_screener_workspace.js": "const screenerPanel =",
             "_chart_indicators.js": "function buildIndicator(",
         }
@@ -135,6 +136,15 @@ class FrontendTemplateTest(unittest.TestCase):
             self.assertNotIn("{{", fragment)
             completed = subprocess.run([node, "--check", str(TEMPLATE.with_name(name))], text=True, capture_output=True, check=False)
             self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_instrument_notes_dialog(self):
+        node = shutil.which("node")
+        self.assertIsNotNone(node)
+        completed = subprocess.run(
+            [node, str(TEMPLATE.parents[2] / "tests/frontend_instrument_notes.js"), str(TEMPLATE)],
+            text=True, capture_output=True, check=False, timeout=15,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
     def test_watchlist_requests_are_ordered_and_failures_recover(self):
         node = shutil.which("node")

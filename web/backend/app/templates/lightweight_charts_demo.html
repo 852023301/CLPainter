@@ -451,7 +451,7 @@
             flex: 1 1 220px;
         }
 
-        .symbol-group-button {
+        .symbol-group-button, .symbol-note-button {
             flex: 0 0 auto;
             padding: 2px 8px;
             border: 1px solid #f0c2c2;
@@ -462,9 +462,34 @@
             cursor: pointer;
         }
 
-        .symbol-group-button:hover {
+        .symbol-group-button:hover, .symbol-note-button:hover {
             background: #fff2f2;
         }
+
+        .instrument-notes {
+            box-sizing: border-box;
+            width: min(480px, calc(100% - 24px));
+            max-height: 85vh;
+            overflow: auto;
+            padding: 18px;
+            border: 1px solid #d8d8d8;
+            border-radius: 6px;
+            color: #222;
+            font: inherit;
+        }
+        .instrument-notes::backdrop { background: rgb(0 0 0 / 30%); }
+        .note-header, .note-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .instrument-notes h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+        .instrument-notes form { margin: 16px 0; }
+        .instrument-notes label, .instrument-notes h3 { font-size: 14px; font-weight: 600; }
+        .instrument-notes textarea { display: block; box-sizing: border-box; width: 100%; margin: 6px 0; padding: 8px; resize: vertical; font: inherit; }
+        .instrument-notes button { padding: 4px 9px; cursor: pointer; }
+        .instrument-notes button:disabled { cursor: default; }
+        .instrument-notes small, .instrument-notes time { font-size: 12px; font-weight: 400; color: #555; }
+        .instrument-notes ol { margin: 0; padding: 0; list-style: none; }
+        .instrument-notes li { padding: 8px 0; border-top: 1px solid #e6e6e6; }
+        .instrument-notes li p { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .note-status { margin: 6px 0; font-size: 13px; }
 
         .group-picker {
             position: fixed;
@@ -1516,6 +1541,7 @@
         <div class="symbol-heading">
             <h1>{{ instrument_display_name }} {{ symbol }}</h1>
             <button type="button" id="symbolGroupButton" class="symbol-group-button" title="加入已有分组">加入分组</button>
+            <button type="button" id="noteOpen" class="symbol-note-button" aria-haspopup="dialog" aria-controls="noteDialog" disabled>备注</button>
         </div>
         <div class="instrument-search">
             <input type="search"
@@ -1690,6 +1716,28 @@
         <div id="screenerResizer" class="screener-resizer" role="separator" aria-orientation="vertical" aria-label="调整选股栏宽度" title="拖动调整宽度"></div>
     </aside>
 </div>
+
+<dialog id="noteDialog" class="instrument-notes" aria-labelledby="noteTitle">
+    <header class="note-header">
+        <h2 id="noteTitle">{{ instrument_display_name }} {{ symbol }} · 备注</h2>
+        <button type="button" id="noteClose" aria-label="关闭备注">关闭</button>
+    </header>
+    <form id="noteForm">
+        <label for="noteContent">写备注</label>
+        <textarea id="noteContent" rows="3" maxlength="2000" required aria-describedby="noteHint"></textarea>
+        <div class="note-actions">
+            <small id="noteHint">所有使用者可见。保存后不可修改或删除。</small>
+            <button type="submit" id="noteAdd" disabled>追加备注</button>
+        </div>
+        <p id="noteSaveStatus" class="note-status" role="status"></p>
+    </form>
+    <section aria-labelledby="noteHistoryHeading">
+        <h3 id="noteHistoryHeading">历史备注 <small>北京时间 · 最新在前</small></h3>
+        <ol id="noteList"></ol>
+        <p id="noteListStatus" class="note-status" role="status"></p>
+        <button type="button" id="noteMore" hidden>加载更多</button>
+    </section>
+</dialog>
 
 <script>
     // localStorage 持久化辅助(必须放在所有使用者之前, 否则触发 TDZ ReferenceError)
@@ -2544,6 +2592,8 @@
         const indicatorParams = {{ indicator_params | default({"ma": {"periods": [5, 8, 10, 13, 21, 34, 55, 60, 89, 120, 144, 233, 250]}, "boll": {"n": 26, "k": 2}, "rsi": {"periods": [6, 12, 24]}, "macd": {"short": 12, "long": 26, "mid": 9}}, true) | tojson }};
     const currentPrecision = {{ precision }};  // 当前精度
     window.currentInstrumentId = {{ instrument_id | tojson }};
+
+    {% include "_instrument_notes.js" %}
 
     {% include "_chart_workspace.js" %}
 

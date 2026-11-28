@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, String, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from CLPainter.web.backend.app.db.base import Base
@@ -34,6 +34,25 @@ class Instrument(Base):
         server_default=func.current_timestamp(),
         onupdate=func.current_timestamp(),
     )
+
+
+class InstrumentNote(Base):
+    """同一服务实例共享的标的备注；与行情周期、选股方案无关。"""
+
+    __tablename__ = "instrument_note"
+    __table_args__ = (
+        UniqueConstraint("market", "asset_class", "code", "request_id", name="uq_instrument_note_request"),
+        Index("ix_instrument_note_timeline", "market", "asset_class", "code", "created_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # 元数据同步可能删除、重新登记标的。采用 instrument 的唯一身份，避免同步被备注阻塞或串到复用的 ID。
+    market: Mapped[str] = mapped_column(String(16), nullable=False)
+    asset_class: Mapped[str] = mapped_column(String(32), nullable=False)
+    code: Mapped[str] = mapped_column(String(16), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.current_timestamp())
 
 
 class WatchlistBoard(Base):
