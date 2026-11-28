@@ -46,15 +46,15 @@ function server(){
   return clone(data.details[id]);
  };return data;
 }
-async function boot(data,{storage=new Map(),search='',symbol='AAA'}={}){
+async function boot(data,{storage=new Map(),session=new Map(),search='',symbol='AAA'}={}){
  const elements=Object.fromEntries(ids.map(id=>[id,new Element(/Preset$|Frequency$|Version$/.test(id)?'select':'div')]));
  elements.appShell=new Element();
  const navigation=[];const location={pathname:'/api/v1/test_api/lightweight_charts_demo',search,assign:value=>navigation.push(value)};
- const window={location,history:{replaceState(a,b,target){location.search=target.includes('?')?'?'+target.split('?')[1]:'';}}};
+ const window={location,sessionStorage:{getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,String(v)),removeItem:k=>session.delete(k)},history:{replaceState(a,b,target){location.search=target.includes('?')?'?'+target.split('?')[1]:'';}}};
  const context={window,console,URLSearchParams,document:{getElementById:id=>elements[id],createElement:tag=>new Element(tag)},localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},requestAnimationFrame:callback=>callback()};
  vm.createContext(context);const sharedStorage=installStorage(context,html);vm.runInContext(script,context);
  const controller=new window.ScreenerHistory({request:data.request,storage:sharedStorage,getChartContext:()=>({symbol,market:'cn',asset_class:'stock',frequency:'1day'}),getPresetId:()=>1});
- await flush();return {controller,elements,navigation,storage,location};
+ await flush();return {controller,elements,navigation,storage,session,location};
 }
 (async()=>{
  const data=server();const page=await boot(data);
@@ -78,9 +78,44 @@ async function boot(data,{storage=new Map(),search='',symbol='AAA'}={}){
  assert.equal(target.searchParams.get('history_view'),'added');
  assert.equal(target.searchParams.get('history_scroll'),'120');
  for(const name of ['as_of','end_date','version_date'])assert(!target.searchParams.has(name));
- const reload=await boot(data,{storage:page.storage,search:target.search,symbol:'BBB'});
+ const originalHandoff=new Map(page.session);
+ data.hold=true;
+ const reload=await boot(data,{storage:page.storage,session:page.session,search:target.search,symbol:'BBB'});
+ const preview=reload.elements.screenerHistoryResults.children[0];
+ assert(preview && preview.tagName==='a' && preview.className.includes('active'),'Same-run click must show the selected row before the detail response');
+ assert(reload.elements.screenerHistoryStatus.textContent.includes('核验'));
+ data.release();await flush();
+ assert.strictEqual(reload.elements.screenerHistoryResults.children[0],preview,'Identical background data must not rebuild the list');
  assert.equal(reload.elements.screenerHistoryResults.scrollTop,120);
  assert.equal(reload.elements.screenerHistoryPanel.hidden,false);
+ assert.equal(page.session.size,0,'History handoff must be consumed once');
+ for(const reason of ['wrong target','too old','malformed']) {
+  const testServer=server(),session=new Map(originalHandoff);testServer.hold=true;
+  if(reason!=='wrong target'){
+   const [key,encoded]=[...session][0], snap=JSON.parse(encoded);
+   if(reason==='too old')snap.verifiedAt=Date.now()-300001;else snap.detail.added=[null];
+   session.set(key,JSON.stringify(snap));
+  }
+  const search=reason==='wrong target'?target.search+'&extra=1':target.search;
+  const p=await boot(testServer,{session,search,symbol:'BBB'});
+  assert.equal(p.elements.screenerHistoryResults.children.length,0,reason+' must not preview');
+  testServer.release();await flush();assert.equal(p.controller.detail.id,3);
+ }
+ {
+  const changed=server();changed.hold=true;changed.details[3]={...detail3,added:[item('DDD')]};
+  const p=await boot(changed,{session:new Map(originalHandoff),search:target.search,symbol:'BBB'});
+  assert(p.elements.screenerHistoryResults.textContent.includes('BBB'));changed.release();await flush();
+  assert(!p.elements.screenerHistoryResults.textContent.includes('BBB'));assert(p.elements.screenerHistoryResults.textContent.includes('DDD'));
+ }
+ {
+  const failed=server();failed.failDetail=true;const p=await boot(failed,{session:new Map(originalHandoff),search:target.search,symbol:'BBB'});
+  assert.equal(p.controller.detail,null);assert.equal(p.elements.screenerHistoryResults.children.length,0);
+ }
+ {
+  const expired=server();delete expired.details[3];const p=await boot(expired,{session:new Map(originalHandoff),search:target.search,symbol:'BBB'});
+  assert.equal(p.controller.detail.id,1);assert(!expired.requests.some(url=>url.endsWith('/runs/3')));
+  assert(!p.elements.screenerHistoryResults.textContent.includes('BBB'));
+ }
  const realtimeState=JSON.stringify({filters:{frequency:'1week'},results:{count:5}});
  reload.storage.set('screener:state',realtimeState);
  await reload.elements.screenerHistoryTab.emit('keydown',{key:'Home'});

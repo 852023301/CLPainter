@@ -610,7 +610,7 @@ const cases = [
     {id: 'realtime_result_keyboard', kind: 'contract', async run(evidence) {
         const element = tag => ({tagName: tag.toUpperCase(), children: [], attrs: {}, listeners: {}, tabIndex: -1, classList: {add() {}}, append(...items) { this.children.push(...items); }, appendChild(item) { this.children.push(item); }, setAttribute(name, value) { this.attrs[name] = String(value); }, addEventListener(name, handler) { this.listeners[name] = handler; }});
         const results = element('div');
-        const scope = context({screenerResults: results, document: {createElement: element}, lsGetString: () => '', SCREENER_LAST_CLICKED_KEY: 'last', queueScreenerScrollRestore() {}, window: {location: {assign() {}}}});
+        const scope = context({screenerResults: results, clearScreenerResults() { results.children.length = 0; }, document: {createElement: element}, lsGetString: () => '', SCREENER_LAST_CLICKED_KEY: 'last', queueScreenerScrollRestore() {}, window: {location: {assign() {}}}});
         vm.runInContext(declaration('renderScreenerResults', true), scope);
         scope.payload = {count: 1, results: [{code: 'SAMPLE', display_name: 'Sample', asset_class: 'stock', frequencies: ['1day'], url: '/chart?symbol=SAMPLE'}]};
         vm.runInContext('renderScreenerResults(payload)', scope);

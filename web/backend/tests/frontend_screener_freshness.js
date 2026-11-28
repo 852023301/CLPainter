@@ -42,6 +42,19 @@ function names(value) { return value.elements.screenerResults.textContent; }
 function queryCount(server) { return server.requests.filter(r => r.url.endsWith('/query')).length; }
 async function check(value) { await vm.runInContext('restoreScreenerCache()', value.context); await flush(); }
 const cases = [
+    ['large lists restore a bounded row window and can reach both ends', async () => {
+        const st = resultHandoff(), n = 5224, rows = Array.from({length:n}, (_,i) => ({...result().results[0],code:'S'+i}));
+        st.set('screener:results-scroll','96000'); st.set('screener:last-clicked','S3000');
+        const p = await page(environment(), result({count:n,results:rows}), {storage:st});
+        const box=p.elements.screenerResults, links=()=>box.querySelectorAll('a');
+        assert(links().length<360 && links().some(a=>a.textContent.endsWith('S3000') && a['aria-current']==='true'));
+        assert.equal(box.scrollTop,96000);
+        for(const [top,code] of [[166400,'S5200'],[0,'S0']]) {
+            box.scrollTop=top; await box.emit('scroll');
+            assert(links().length<360 && links().some(a=>a.textContent.includes(code)));
+        }
+        await p.elements.screenerReset.click(); await box.emit('scroll'); assert.equal(links().length,0);
+    }],
     ['fresh snapshot is marked unverified until the version returns', async () => { const s = environment(); s.holdVersion = true; const p = await page(s, result(), {storage: resultHandoff()}); assert(names(p).includes('Cached Alpha')); assert(p.elements.screenerCacheStatus.textContent.includes('核验中')); assert(!p.elements.screenerCacheStatus.textContent.includes('已核对')); assert.equal(s.versionCalls, 1); s.releaseVersion(); await flush(); assert(names(p).includes('Cached Alpha')); assert.equal(queryCount(s), 0); assert.equal(p.elements.screenerResults.scrollTop, 40); assert(p.elements.screenerCacheStatus.textContent.includes('2026')); }],
     ['ordinary reload waits for verification before presenting old rows', async () => {
         const s = environment(); s.holdVersion = true; const p = await page(s, result());

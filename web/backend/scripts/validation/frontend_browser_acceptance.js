@@ -60,7 +60,15 @@ async function apply(page) {
     const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/stock_screener/query') && r.request().method() === 'POST'), page.locator('#screenerPresetApply').click()]);
     assert.equal(response.status(), 200); const data = await response.json();
     await page.waitForFunction(() => !document.getElementById('screenerRun').disabled);
-    assert.equal(calls, 1); assert.equal(await page.locator('#screenerResults .screener-result').count(), data.count);
+    assert.equal(calls, 1);
+    const links = page.locator('#screenerResults .screener-result');
+    if (data.count <= 256) assert.equal(await links.count(), data.count);
+    else {
+        assert.equal(await page.locator('#screenerResults .screener-empty').innerText(), '共 ' + data.count + ' 个标的');
+        const mounted = await links.count(); assert(mounted > 0 && mounted < data.count);
+        assert.equal(await links.first().getAttribute('href'), data.results[0].url);
+        assert.equal(await links.last().getAttribute('href'), data.results.at(-1).url);
+    }
     page.off('request', record); return data.count;
 }
 async function draw(page, button, selector) {
@@ -112,7 +120,8 @@ async function trace(page) {
         assert(await page.locator('#screenerPresetName').evaluate(element => element === document.activeElement));
         await page.locator('#screenerPresetName').press('Escape'); assert(await page.locator('#screenerPresetCreatePanel').isHidden());
         const count = await apply(page); const queried = await geometry(page);
-        if (width < 500) { assert(queried.results.height >= 140); assert(queried.filters.height >= 100); }
+        assert(queried.results.height >= 160, 'Reserve a readable result area, including on desktop');
+        if (width < 500) assert(queried.filters.height >= 100);
         await page.locator('#maTrigger').focus(); await page.locator('#maTrigger').press('ArrowDown');
         assert(await page.evaluate(() => document.querySelector('#maDropdown input[type=checkbox]:not(:disabled)') === document.activeElement));
         await page.keyboard.press('Escape'); assert(await page.locator('#maTrigger').evaluate(element => element === document.activeElement));

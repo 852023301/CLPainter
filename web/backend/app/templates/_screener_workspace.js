@@ -37,7 +37,7 @@
     const SCREENER_SCROLL_KEY = 'screener:results-scroll';
     // 记录最后点击的标的，跳转后继续在选股结果中标记
     const SCREENER_LAST_CLICKED_KEY = 'screener:last-clicked';
-    let pendingScreenerScroll = null;
+    let pendingScreenerScroll = null, appliedScreenerScroll = null;
     const SCREENER_DEFAULTS = {
         market: 'cn',
         asset_class: 'stock',
@@ -61,16 +61,21 @@
     const scheduleScreenerScrollRestore = () => {
         if (pendingScreenerScroll == null || appShell.classList.contains('screener-collapsed')) return;
         const target = pendingScreenerScroll;
-        pendingScreenerScroll = null;
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-            screenerResults.scrollTop = target;
-        }));
+        // 核验提示换行会改变列表高度；只补回被浏览器截断的距离，不覆盖用户滚动。
+        if (appliedScreenerScroll !== null && Math.abs(screenerResults.scrollTop - appliedScreenerScroll) > 1) {
+            pendingScreenerScroll = null;
+            return;
+        }
+        screenerResults.scrollTop = target;
+        appliedScreenerScroll = screenerResults.scrollTop;
+        if (Math.abs(appliedScreenerScroll - target) <= 1) pendingScreenerScroll = null;
     };
     const queueScreenerScrollRestore = () => {
         const saved = Number(lsGetString(SCREENER_SCROLL_KEY, ''));
         lsRemove(SCREENER_SCROLL_KEY);
         if (!Number.isFinite(saved) || saved <= 0) return;
         pendingScreenerScroll = saved;
+        appliedScreenerScroll = null;
         scheduleScreenerScrollRestore();
     };
     appShell.classList.toggle('screener-collapsed', lsGetBool('screener:collapsed', false));
@@ -136,8 +141,56 @@
         screenerCacheStatus.textContent = message;
         screenerCacheStatus.hidden = !message;
     };
-    const showScreenerCacheMessage = message => {
+    let updateScreenerWindow = null;
+    const clearScreenerResults = () => {
+        updateScreenerWindow = null;
         screenerResults.textContent = '';
+    };
+    const syncRowWindow = () => updateScreenerWindow?.();
+    screenerResults.addEventListener('scroll', syncRowWindow, {passive: true});
+    screenerResults.addEventListener('focusin', syncRowWindow);
+    const onResultResize = () => { scheduleScreenerScrollRestore(); syncRowWindow(); };
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(onResultResize).observe(screenerResults);
+    else if (typeof window.addEventListener === 'function') window.addEventListener('resize', onResultResize);
+
+    // 等高块保留整份名单的滚动范围，只挂载视口附近的链接。
+    const windowScreenerRows = (results, makeRow, initialTop) => {
+        const rowHeight = 32, blockSize = 32, blockHeight = blockSize * rowHeight;
+        const blocks = [], mounted = new Set();
+        const list = document.createElement('div');
+        list.style.setProperty('--screener-row-height', rowHeight + 'px');
+        for (let i = 0; i < results.length; i += blockSize) {
+            const block = document.createElement('div');
+            block.className = 'screener-result-block';
+            block.style.height = Math.min(blockSize, results.length - i) * rowHeight + 'px';
+            blocks.push(block);
+            list.appendChild(block);
+        }
+        screenerResults.appendChild(list);
+        const update = (top = screenerResults.scrollTop) => {
+            const last = blocks.length - 1;
+            const start = Math.max(0, Math.floor(top / blockHeight) - 1);
+            const end = Math.min(last, Math.floor((top + (screenerResults.clientHeight || 192)) / blockHeight) + 1);
+            const wanted = new Set([0, last]); // 从名单两端用 Tab/Shift+Tab 进入。
+            for (let b = start; b <= end; b++) wanted.add(b);
+            const focus = blocks.indexOf(document.activeElement?.closest?.('.screener-result-block'));
+            if (focus >= 0) for (let b = Math.max(0, focus - 1); b <= Math.min(last, focus + 1); b++) wanted.add(b);
+            for (const b of mounted) if (!wanted.has(b)) {
+                blocks[b].textContent = '';
+                mounted.delete(b);
+            }
+            for (const b of wanted) if (!mounted.has(b)) {
+                const begin = b * blockSize, stop = Math.min(results.length, begin + blockSize);
+                for (let i = begin; i < stop; i++) blocks[b].appendChild(makeRow(results[i], i));
+                mounted.add(b);
+            }
+        };
+        updateScreenerWindow = update;
+        update(initialTop);
+    };
+
+    const showScreenerCacheMessage = message => {
+        clearScreenerResults();
         const empty = document.createElement('div');
         empty.className = 'screener-empty';
         empty.textContent = message;
@@ -185,9 +238,9 @@
             displayedScreenerCache = cached;
         };
         // 只有结果链接会同时留下点击标的和一次性滚动位置（包括 0）。普通打开仍先核验。
+        setScreenerCacheStatus(queriedAt + '；版本核验中…');
         if (lsGetString(SCREENER_LAST_CLICKED_KEY, '') && lsGetString(SCREENER_SCROLL_KEY, '') !== '') displaySnapshot();
         if (displayedScreenerCache !== cached) showScreenerCacheMessage('正在核验上次选股结果，请稍候');
-        setScreenerCacheStatus(queriedAt + '；版本核验中…');
         check.promise = (async () => {
             let version;
             try {
@@ -241,7 +294,7 @@
     };
 
     const renderScreenerPlaceholder = () => {
-        screenerResults.textContent = '';
+        clearScreenerResults();
         const empty = document.createElement('div');
         empty.className = 'screener-empty';
         empty.textContent = '选择条件后点击确认';
@@ -250,7 +303,7 @@
     };
 
     const renderScreenerResults = (payload, {restoreScroll = false} = {}) => {
-        screenerResults.textContent = '';
+        clearScreenerResults();
         const results = payload.results || [];
         if (!results.length) {
             const empty = document.createElement('div');
@@ -264,7 +317,7 @@
         count.textContent = `共 ${payload.count || results.length} 个标的`;
         screenerResults.appendChild(count);
         const lastClickedCode = lsGetString(SCREENER_LAST_CLICKED_KEY, '');
-        results.forEach((item, index) => {
+        const makeRow = (item, index) => {
             const row = document.createElement('a');
             row.href = item.url;
             row.setAttribute('aria-label', '查看' + item.display_name + ' ' + item.code + '的K线与指标');
@@ -303,8 +356,14 @@
                 cancelScreenerCacheCheck();
                 window.location.assign(item.url);
             });
-            screenerResults.appendChild(row);
-        });
+            return row;
+        };
+        if (results.length > 256) {
+            const top = restoreScroll ? Number(lsGetString(SCREENER_SCROLL_KEY, '')) : 0;
+            windowScreenerRows(results, makeRow, Number.isFinite(top) ? top : 0);
+        } else {
+            results.forEach((item, index) => screenerResults.appendChild(makeRow(item, index)));
+        }
         if (restoreScroll) queueScreenerScrollRestore();
     };
 
@@ -495,7 +554,7 @@
                 ? '查询时间：' + new Date(payload.queried_at).toLocaleString('zh-CN', {hour12: false}) + '；本次查询已完成'
                 : '本次结果未提供可核验版本，刷新后请重新查询');
         } catch (error) {
-            screenerResults.textContent = '';
+            clearScreenerResults();
             const message = document.createElement('div');
             message.className = 'screener-empty';
             message.textContent = error.name === 'AbortError' ? '已取消查询，可重新查询' : `查询失败: ${error.message}`;
