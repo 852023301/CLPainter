@@ -766,7 +766,7 @@ async def lightweight_charts_demo(
     symbol: str = "000001SH",
     frequency: str = "1day",
     market: str = "cn",
-    asset_class: str = "stock",
+    asset_class: str | None = None,
     market_dir: str | None = None,
     asset_class_dir: str | None = None,
 ):
@@ -778,6 +778,8 @@ async def lightweight_charts_demo(
             raise ValueError("参数asset_class_dir已改名为asset_class")
         frequency_key = _normalize_frequency(frequency)
         market_key = _normalize_directory_value(market, "market=", "市场")
+        if asset_class is None:
+            asset_class = "index" if market_key == "market=cn" and symbol == "000001SH" else "stock"
         asset_class_key = _normalize_directory_value(asset_class, "asset_class=", "资产类别")
         if not supports_frequency_scope(frequency_key, market_key, asset_class_key):
             raise ValueError("30分钟K线仅支持 CN 股票（cn / stock）")

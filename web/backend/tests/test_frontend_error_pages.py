@@ -156,6 +156,44 @@ def test_unexpected_chart_failure_is_private_and_logged(chart_errors, monkeypatc
     assert_private_error(response, error, records)
 
 
+@pytest.mark.parametrize(
+    "params,symbol,market,asset_class",
+    [
+        ({}, "000001SH", "cn", "index"),
+        ({"precision": "3"}, "000001SH", "cn", "index"),
+        ({"symbol": "000001SH"}, "000001SH", "cn", "index"),
+        ({"symbol": "605016SH"}, "605016SH", "cn", "stock"),
+        ({"symbol": "AAPL", "market": "us"}, "AAPL", "us", "stock"),
+        ({"symbol": "000001SH", "asset_class": "stock"}, "000001SH", "cn", "stock"),
+    ],
+)
+def test_chart_uses_index_cache_for_default_symbol_only_when_asset_class_is_omitted(
+    chart_errors, monkeypatch, params, symbol, market, asset_class
+):
+    client, routes, _records, build, _fallback, _resources = chart_errors
+    market_key = f"market={market}"
+    asset_class_key = f"asset_class={asset_class}"
+    versions = Mock(return_value=(1,) * len(routes.SUPPORTED_CHART_FREQUENCIES))
+    monkeypatch.setattr(routes, "get_chart_payload_versions", versions)
+
+    def render_from_cache(chart_symbol, _frequency, _cache_version, _versions, chart_market, chart_asset_class, *_):
+        if (chart_symbol, chart_market, chart_asset_class) != (symbol, market_key, asset_class_key):
+            raise FileNotFoundError("Chart cache does not exist under that market and asset class")
+        return "<main>SCOPED_CHART</main>"
+
+    build.side_effect = render_from_cache
+    response = client.get(URL, params=params)
+    assert response.status_code == 200 and "SCOPED_CHART" in response.text
+    versions.assert_called_once_with(symbol, market_key, asset_class_key)
+
+
+def test_chart_explicit_empty_asset_class_remains_invalid(chart_errors):
+    client, _routes, _records, build, _fallback, _resources = chart_errors
+    response = client.get(URL, params={"asset_class": ""})
+    assert response.status_code == 400
+    build.assert_not_called()
+
+
 @pytest.mark.parametrize("encoding", ("identity", "gzip"))
 def test_valid_chart_still_supports_html_gzip_and_etag(chart_errors, encoding):
     client, _routes, records, _build, _fallback, _resources = chart_errors
