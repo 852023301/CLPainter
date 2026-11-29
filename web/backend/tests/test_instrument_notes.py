@@ -36,8 +36,8 @@ def test_gunicorn_service_import_registers_shared_notes(tmp_path):
         "from app.main import app; "
         "from app.api.api_v1.endpoints import instrument_notes, test_api; "
         "assert instrument_notes.Instrument is test_api.Instrument; "
-        "assert {m for r in app.routes if r.path == '/api/v1/instruments/{instrument_id}/notes' "
-        "for m in r.methods} == {'GET', 'POST'}"
+        "notes = app.openapi()['paths']['/api/v1/instruments/{instrument_id}/notes']; "
+        "assert set(notes) == {'get', 'post'}"
     )
     result = subprocess.run(
         [sys.executable, "-c", check], cwd=backend, env=env, capture_output=True, text=True, timeout=45
