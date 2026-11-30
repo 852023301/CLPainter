@@ -1,15 +1,13 @@
-"""Read-only, content-based versions for realtime screener results."""
+"""Read-only access to the version of realtime screener inputs."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-import hashlib
-import json
 
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from ..db.models import ClStateSnapshot, Instrument
+from ..db.models import screener_revision
 
 
 @contextmanager
@@ -23,37 +21,6 @@ def screener_read_snapshot(engine: Engine) -> Iterator[Session]:
 
 
 def screener_data_version(session: Session) -> str:
-    """Hash query inputs, not merely counts or second-resolution timestamps."""
-    digest = hashlib.sha256(b"screener-data-v1\n")
-    sources = (
-        (Instrument, ("id", "market", "asset_class", "code", "name", "display_name"), ("id",)),
-        (
-            ClStateSnapshot,
-            (
-                "instrument_id",
-                "frequency",
-                "scope",
-                "relative_pivot_position",
-                "relative_previous_pivot_position",
-                "last_structure_right_type",
-                "second_point_type",
-                "quasi_second_point_type",
-                "third_point_type",
-                "quasi_third_point_type",
-                "second_third_combined_type",
-                "macd_water_state",
-            ),
-            ("instrument_id", "frequency", "scope"),
-        ),
-    )
-    for model, fields, order in sources:
-        digest.update(model.__tablename__.encode("ascii") + b"\n")
-        statement = select(*(getattr(model, field) for field in fields)).order_by(
-            *(getattr(model, field) for field in order)
-        )
-        for batch in session.execute(statement).partitions(1000):
-            digest.update(
-                json.dumps([tuple(row) for row in batch], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            )
-            digest.update(b"\n")
-    return "screener-v1:" + digest.hexdigest()
+    """Read the token maintained by SQLite in the same transaction as each relevant change."""
+    token = session.execute(select(screener_revision.c.token).where(screener_revision.c.singleton == 1)).scalar_one()
+    return "screener-v1:" + token

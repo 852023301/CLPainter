@@ -4,6 +4,7 @@ from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integ
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from CLPainter.web.backend.app.db.base import Base
+from CLPainter.web.backend.app.db.screener_revision_v1 import revision_table
 
 
 class Instrument(Base):
@@ -267,6 +268,12 @@ class ClStateSnapshot(Base):
             2: "below",
             3: "above",
         }.get(self.relative_previous_pivot_position)
+
+
+# The source tables must exist before SQLite can install the version triggers.
+screener_revision = revision_table(Base.metadata)
+screener_revision.add_is_dependent_on(Instrument.__table__)
+screener_revision.add_is_dependent_on(ClStateSnapshot.__table__)
 
 
 class InstrumentClassification(Base):

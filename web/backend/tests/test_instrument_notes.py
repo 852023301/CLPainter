@@ -158,7 +158,7 @@ def test_notes_migration_is_additive_and_reversible(tmp_path, monkeypatch):
     cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     command.upgrade(cfg, "c5a7e9d1f3b6")
     tables = set(inspect(engine).get_table_names())
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "b7e9026a4d51")
     assert set(inspect(engine).get_table_names()) == tables | {"instrument_note"}
     with engine.connect() as conn:
         assert not conn.execute(

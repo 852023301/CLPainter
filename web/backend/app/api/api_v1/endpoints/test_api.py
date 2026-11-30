@@ -710,7 +710,10 @@ def stock_screener_query(payload: StockScreenerQuery):
         conditions.append(getattr(ClStateSnapshot, field) == value)
 
     statement = (
-        select(Instrument, ClStateSnapshot.frequency)
+        select(
+            Instrument.id, Instrument.code, Instrument.name, Instrument.display_name,
+            Instrument.market, Instrument.asset_class, ClStateSnapshot.frequency,
+        )
         .join(ClStateSnapshot, Instrument.id == ClStateSnapshot.instrument_id)
         .where(*conditions)
         .order_by(Instrument.code, ClStateSnapshot.frequency)
@@ -720,20 +723,18 @@ def stock_screener_query(payload: StockScreenerQuery):
         data_version = screener_data_version(session)
 
     grouped = {}
-    for instrument, frequency in rows:
-        item = grouped.setdefault(
-            instrument.id,
-            {
-                "instrument_id": instrument.id,
-                "code": instrument.code,
-                "name": instrument.name,
-                "display_name": instrument.display_name or instrument.name,
-                "market": instrument.market,
-                "asset_class": instrument.asset_class,
+    for instrument_id, code, name, display_name, market, asset_class, frequency in rows:
+        if instrument_id not in grouped:
+            grouped[instrument_id] = {
+                "instrument_id": instrument_id,
+                "code": code,
+                "name": name,
+                "display_name": display_name or name,
+                "market": market,
+                "asset_class": asset_class,
                 "frequencies": set(),
-            },
-        )
-        item["frequencies"].add(frequency)
+            }
+        grouped[instrument_id]["frequencies"].add(frequency)
 
     results = []
     for item in grouped.values():
