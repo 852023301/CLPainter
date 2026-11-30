@@ -241,7 +241,7 @@ class ClStateSnapshot(Base):
         comment="最后一笔的二三合买/二三合卖类型：NULL=无法判断，0=都不是，1=二三合买，2=二三合卖",
     )
     macd_water_state: Mapped[int | None] = mapped_column(
-        Integer, nullable=True, comment="最后一笔价格极值处的MACD水位（下降看低点，上升看高点）：NULL=无法判断，0=都不是，1=MACD在水上，2=MACD在水下",
+        Integer, nullable=True, comment="最后一笔价格极值至最新K线的持续MACD水位（下降从低点起，上升从高点起）：NULL=无法判断，0=都不是，1=MACD在水上，2=MACD在水下",
     )
     calculated_at: Mapped[datetime] = mapped_column(
         DateTime,
