@@ -173,6 +173,7 @@ class ClStateSnapshot(Base):
             "second_third_combined_type IN (0, 1, 2)",
             name="ck_cl_state_snapshot_second_third_combined",
         ),
+        CheckConstraint("macd_water_state IN (0, 1, 2)", name="ck_cl_state_snapshot_macd_water"),
         {"comment": "缠论笔/线段状态快照宽表，每个标的、周期、构件一行"},
     )
 
@@ -237,6 +238,9 @@ class ClStateSnapshot(Base):
         Integer,
         nullable=True,
         comment="最后一笔的二三合买/二三合卖类型：NULL=无法判断，0=都不是，1=二三合买，2=二三合卖",
+    )
+    macd_water_state: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="最后一笔价格极值处的MACD水位（下降看低点，上升看高点）：NULL=无法判断，0=都不是，1=MACD在水上，2=MACD在水下",
     )
     calculated_at: Mapped[datetime] = mapped_column(
         DateTime,

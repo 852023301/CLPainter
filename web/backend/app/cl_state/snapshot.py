@@ -17,6 +17,7 @@ def build_snapshot_record(
     from .second_point import second_point_type
     from .second_third_combined import second_third_combined_type
     from .third_point import third_point_type
+    from .macd_water import macd_water_state
     from .positions import calculate_positions
 
     current_position, previous_position = calculate_positions(cache)
@@ -34,6 +35,7 @@ def build_snapshot_record(
         "third_point_type": third_point_type(cache),
         "quasi_third_point_type": quasi_third_point_type(cache),
         "second_third_combined_type": second_third_combined_type(cache),
+        "macd_water_state": macd_water_state(cache),
     }
 
 
@@ -77,6 +79,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                 "third_point_type": record["third_point_type"],
                 "quasi_third_point_type": record["quasi_third_point_type"],
                 "second_third_combined_type": record["second_third_combined_type"],
+                "macd_water_state": record["macd_water_state"],
             })
 
         if prune_missing_30min and not missing:
@@ -104,6 +107,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                     "third_point_type": statement.excluded.third_point_type,
                     "quasi_third_point_type": statement.excluded.quasi_third_point_type,
                     "second_third_combined_type": statement.excluded.second_third_combined_type,
+                    "macd_water_state": statement.excluded.macd_water_state,
                     "calculated_at": func.current_timestamp(),
                 },
             )

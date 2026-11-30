@@ -86,6 +86,7 @@ def test_version_is_stable_read_only_and_query_carries_metadata(freshness_api):
         ("third_point_type", 2),
         ("quasi_third_point_type", 1),
         ("second_third_combined_type", 2),
+        ("macd_water_state", 2),
         ("frequency", "1week"),
         ("scope", "xianduan"),
     ],
