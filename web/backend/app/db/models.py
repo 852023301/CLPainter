@@ -4,7 +4,7 @@ from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integ
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from CLPainter.web.backend.app.db.base import Base
-from CLPainter.web.backend.app.db.screener_revision_v1 import revision_table
+from CLPainter.web.backend.app.db.screener_revision_v2 import revision_table
 
 
 class Instrument(Base):
@@ -242,6 +242,10 @@ class ClStateSnapshot(Base):
     )
     macd_water_state: Mapped[int | None] = mapped_column(
         Integer, nullable=True, comment="最后一笔价格极值至最新K线的持续MACD水位（下降从低点起，上升从高点起）：NULL=无法判断，0=都不是，1=MACD在水上，2=MACD在水下",
+    )
+    macd_cross_rejection_type: Mapped[int | None] = mapped_column(
+        Integer, CheckConstraint("macd_cross_rejection_type IN (0, 1, 2)", name="ck_cl_state_snapshot_macd_rejection"),
+        nullable=True, comment="MACD拒绝交叉：NULL=无法判断，0=都不是，1=拒绝死叉，2=拒绝金叉",
     )
     calculated_at: Mapped[datetime] = mapped_column(
         DateTime,

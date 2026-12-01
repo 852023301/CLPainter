@@ -1,6 +1,8 @@
 """No real data access: verify the successful full-batch archive boundary."""
 
+import os
 import runpy
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -84,13 +86,31 @@ def test_partial_updates_cannot_request_automatic_archiving(monkeypatch):
     assert error.value.code == 2
 
 
-def test_worker_adds_real_source_date_without_changing_the_calculation(tmp_path, monkeypatch):
+@pytest.mark.parametrize("pipeline_start,expected", [
+    (None, "2026-11-20T07:05:00+00:00"),
+    ("2026-11-20T06:58:00+00:00", "2026-11-20T06:58:00+00:00"),
+    ("2026-11-21T12:00:00+00:00", "2026-11-20T07:05:00+00:00"),
+])
+def test_worker_adds_real_source_date_without_changing_the_calculation(tmp_path, monkeypatch, pipeline_start, expected):
     module = runpy.run_path(str(SCRIPT))
     namespace = module["state_worker"].__globals__
     cache = SimpleNamespace(_bi_zhongshu_raw_list=[], _raw_data=[["2026-11-20", 1, 1, 1, 1, 1]])
     monkeypatch.setitem(namespace, "load_data_cache_pickle", lambda *args: cache)
-    monkeypatch.setitem(namespace, "build_snapshot_record", lambda *args, **kwargs: {"code": "AAA"})
-    result = module["state_worker"](tmp_path / "freq=1day/market=cn/asset_class=stock/AAA.pkl", tmp_path)
+    def build(*args, **kwargs):
+        assert kwargs["as_of"] == datetime.fromisoformat(expected)
+        return {"code": "AAA"}
+
+    monkeypatch.setitem(namespace, "build_snapshot_record", build)
+    if pipeline_start is None:
+        monkeypatch.delenv("CLPAINTER_PIPELINE_STARTED_AT", raising=False)
+    else:
+        monkeypatch.setenv("CLPAINTER_PIPELINE_STARTED_AT", pipeline_start)
+    cache_file = tmp_path / "freq=1day/market=cn/asset_class=stock/AAA.pkl"
+    cache_file.parent.mkdir(parents=True)
+    cache_file.touch()
+    stamp = datetime.fromisoformat("2026-11-20T07:05:00+00:00").timestamp()
+    os.utime(cache_file, (stamp, stamp))
+    result = module["state_worker"](cache_file, tmp_path)
     assert result == {"code": "AAA", "data_trade_date": "2026-11-20"}
 
 
@@ -145,5 +165,8 @@ def test_minute_worker_keeps_the_actual_bar_time_for_close_validation(tmp_path, 
     cache = SimpleNamespace(_bi_zhongshu_raw_list=[], _raw_data=[["2026-11-20 15:00:00", 1, 1, 1, 1, 1]])
     monkeypatch.setitem(namespace, "load_data_cache_pickle", lambda *args: cache)
     monkeypatch.setitem(namespace, "build_snapshot_record", lambda *args, **kwargs: {"code": "AAA"})
-    result = module["state_worker"](tmp_path / "freq=30min/market=cn/asset_class=stock/AAA.pkl", tmp_path)
+    cache_file = tmp_path / "freq=30min/market=cn/asset_class=stock/AAA.pkl"
+    cache_file.parent.mkdir(parents=True)
+    cache_file.touch()
+    result = module["state_worker"](cache_file, tmp_path)
     assert result == {"code": "AAA", "data_trade_date": "2026-11-20", "data_trade_datetime": "2026-11-20 15:00:00"}

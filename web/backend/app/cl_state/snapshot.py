@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 
@@ -9,6 +10,7 @@ def build_snapshot_record(
     market: str,
     asset_class: str,
     scope: str = "bi",
+    as_of: datetime | None = None,
 ) -> dict:
     """从已加载的缓存构造一条状态快照记录。"""
     from .fenxing import last_structure_right_type
@@ -17,10 +19,13 @@ def build_snapshot_record(
     from .second_point import second_point_type
     from .second_third_combined import second_third_combined_type
     from .third_point import third_point_type
+    from .macd_cache import cached_macd_stats
+    from .macd_cross_rejection import macd_cross_rejection_type
     from .macd_water import macd_water_state
     from .positions import calculate_positions
 
     current_position, previous_position = calculate_positions(cache)
+    macd_stats = cached_macd_stats(cache)
     return {
         "code": code,
         "frequency": frequency,
@@ -35,7 +40,10 @@ def build_snapshot_record(
         "third_point_type": third_point_type(cache),
         "quasi_third_point_type": quasi_third_point_type(cache),
         "second_third_combined_type": second_third_combined_type(cache),
-        "macd_water_state": macd_water_state(cache),
+        "macd_water_state": macd_water_state(cache, stats=macd_stats),
+        "macd_cross_rejection_type": macd_cross_rejection_type(
+            cache, frequency=frequency, market=market, as_of=as_of, stats=macd_stats,
+        ),
     }
 
 
@@ -80,6 +88,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                 "quasi_third_point_type": record["quasi_third_point_type"],
                 "second_third_combined_type": record["second_third_combined_type"],
                 "macd_water_state": record["macd_water_state"],
+                "macd_cross_rejection_type": record["macd_cross_rejection_type"],
             })
 
         if prune_missing_30min and not missing:
@@ -108,6 +117,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                     "quasi_third_point_type": statement.excluded.quasi_third_point_type,
                     "second_third_combined_type": statement.excluded.second_third_combined_type,
                     "macd_water_state": statement.excluded.macd_water_state,
+                    "macd_cross_rejection_type": statement.excluded.macd_cross_rejection_type,
                     "calculated_at": func.current_timestamp(),
                 },
             )

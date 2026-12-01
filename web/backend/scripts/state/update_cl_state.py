@@ -5,6 +5,7 @@ import sqlite3
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -122,8 +123,14 @@ def state_worker(cache_file: Path, dump_dir: Path) -> dict:
     )
     if "_bi_zhongshu_raw_list" not in cache.__dict__:
         return None
+    # Do not let replay time turn a cache produced during a session into a post-close observation.
+    observed_at = datetime.fromtimestamp(cache_file.stat().st_mtime, timezone.utc)
+    started = os.environ.get("CLPAINTER_PIPELINE_STARTED_AT")
+    if started:
+        observed_at = min(observed_at, datetime.fromisoformat(started))
     record = build_snapshot_record(
         cache,
+        as_of=observed_at,
         code=cache_file.stem,
         frequency=frequency.removeprefix("freq="),
         market=market_dir.removeprefix("market="),

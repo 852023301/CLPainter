@@ -84,13 +84,14 @@ def test_ddp_adapter_uses_the_public_calendar_api(monkeypatch):
     assert calls == [{"start": "2026-11-20", "length": 2, "out": "list", "secumarket": "CN"}]
 
 
-def test_archive_uses_macd_water_state(history_db):
+@pytest.mark.parametrize("field", ["macd_water_state", "macd_cross_rejection_type"])
+def test_archive_uses_macd_state(history_db, field):
     with Session(history_db) as session:
-        session.get(models.StockScreenerPreset, 1).filters = {"frequency": "1day", "macd_water_state": 0}
+        session.get(models.StockScreenerPreset, 1).filters = {"frequency": "1day", field: 0}
         session.commit()
     records = batch("2026-11-20")
     for row in records:
-        row["macd_water_state"] = {"AAA": None, "BBB": 2, "CCC": 0}[row["code"]]
+        row[field] = {"AAA": None, "BBB": 2, "CCC": 0}[row["code"]]
     assert service().archive_due_presets(history_db, records, now=NOW, calendar_loader=calendar)["saved"] == 1
     with Session(history_db) as session:
         run = session.scalars(select(models.StockScreenerRun)).one()

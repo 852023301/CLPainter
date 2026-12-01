@@ -26,6 +26,7 @@ STATE_FIELDS = {
     "quasi_third_point_type",
     "second_third_combined_type",
     "macd_water_state",
+    "macd_cross_rejection_type",
 }
 
 

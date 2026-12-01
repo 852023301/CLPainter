@@ -81,6 +81,7 @@ def test_update_rename_duplicate_and_delete(api):
     {"second_point_type": 3}, {"third_point_type": -1}, {"relative_pivot_position": 4},
     {"second_point_type": True}, {"second_point_type": "1"},
     {"quasi_second_point_type": 3}, {"quasi_second_point_type": True}, {"quasi_second_point_type": "1"},
+    {"macd_cross_rejection_type": 3}, {"macd_cross_rejection_type": True}, {"macd_cross_rejection_type": "1"},
     {"macd_water_state": 3}, {"macd_water_state": True}, {"macd_water_state": "1"},
     {"results": []}, {"unknown": 1}, {"frequency": "x" * 1000},
 ])
@@ -158,7 +159,9 @@ def test_saved_filters_query_latest_data_without_caching_results(api):
     assert "results" not in stored
 
 
-@pytest.mark.parametrize("field,selected", [("quasi_second_point_type", 1), *[("macd_water_state", i) for i in (0, 1, 2)]])
+@pytest.mark.parametrize("field,selected", [("quasi_second_point_type", 1), *[
+    (field, value) for field in ("macd_water_state", "macd_cross_rejection_type") for value in (0, 1, 2)
+]])
 def test_state_is_saved_and_filters_current_snapshots(api, field, selected):
     from sqlalchemy.orm import Session
 
