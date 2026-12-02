@@ -29,9 +29,13 @@ def cache(values, direction, *, extreme=2):
 @pytest.mark.parametrize("direction,sign,hit", [(BiDirectionType.DOWN, 1, 1), (BiDirectionType.UP, -1, 2)])
 @pytest.mark.parametrize("values,found", [
     ([-1, 1, 1, 1, 1, 1], False),  # only crossed before the extreme
-    ([1, -1, 1, -1, -1, -1], True),  # crossing on the extreme survives a later opposite crossing
+    ([1, -1, 1, -1, -1, -1], False),  # crossing on the extreme was cancelled
+    ([1, -1, 1, -1, 1, 1], True),     # a fresh matching cross restores the hit
+    ([1, -1, 1, -1, 1, -1], False),   # cancelled again on the latest bar
+    ([1, -1, 1, 1, 0, 0], True),      # touching equality alone does not cancel
+    ([1, -1, 1, 0, 0, -1], False),    # leaving equality in the opposite direction does
     ([-1, -1, -1, -1, -1, 1], True),  # latest bar, beyond the drawn stroke
-    ([-1, -1, 0, 0, -1, -1], False), ([-1, -1, 0, 0, .000001, -1], True),
+    ([-1, -1, 0, 0, -1, -1], False), ([-1, -1, 0, 0, .000001, .000001], True),
     ([1, 1, -1, -1, -1, -1], False), ([0, 0, 0, 0, 0, 0], False),
 ])
 def test_inclusive_directional_cross(direction, sign, hit, values, found):
@@ -46,7 +50,7 @@ def test_tied_low_uses_last_occurrence():
 
 
 def test_extreme_at_start_of_history_does_not_wrap_around():
-    data = cache([1, 1, 1, 1, 1, -1], BiDirectionType.DOWN, extreme=0)
+    data = cache([1, 1, 1, 1, 1, 0], BiDirectionType.DOWN, extreme=0)
     data.bi_list[0].start_idx = 0
     assert macd_cross_type(data) == 0
     data._chart_payload['macd_data']['stats'][0]['macd_raw'] = 0
@@ -68,8 +72,10 @@ def test_no_stroke_and_invalid_interval_do_not_claim_no_event():
     assert macd_cross_type(data) is None
 
 
-@pytest.mark.parametrize("direction,closes,expected", [(BiDirectionType.DOWN, [10,9,12,10,8,6], 1),
-                                                       (BiDirectionType.UP, [10,11,8,10,12,14], 2)])
+@pytest.mark.parametrize("direction,closes,expected", [
+    (BiDirectionType.DOWN, [10,9,12,10,8,6], 0), (BiDirectionType.DOWN, [10,9,12,10,8,20], 1),
+    (BiDirectionType.UP, [10,11,8,10,12,14], 0), (BiDirectionType.UP, [10,11,8,10,12,1], 2),
+])
 def test_rounded_only_cache_recomputes_full_ema_history(direction, closes, expected):
     data = cache([0] * 6, direction)
     data._chart_payload['macd_data']['stats'] = [{'macd': 0.0} for _ in closes]
@@ -100,7 +106,7 @@ def test_snapshot_and_reversible_migration_preserve_rejection_and_versioning(tmp
             c.exec_driver_sql('UPDATE cl_state_snapshot SET macd_cross_type=3')
     for direction, vals, expected in [(BiDirectionType.DOWN, [-1,-1,1,1,1,1], 1),
                                       (BiDirectionType.UP, [1,1,-1,-1,-1,-1], 2),
-                                      (BiDirectionType.UP, [1]*6, 0), (None, [1]*6, None)]:
+                                      (BiDirectionType.UP, [1,1,-1,-1,1,0], 0), (None, [1]*6, None)]:
         record = build_snapshot_record(cache(vals, direction), code='A', market='cn', asset_class='stock', frequency='1day')
         assert record['macd_cross_type'] == expected and persist_snapshots([record]) == 0
         with engine.connect() as c:

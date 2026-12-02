@@ -245,7 +245,7 @@ class ClStateSnapshot(Base):
     )
     macd_cross_type: Mapped[int | None] = mapped_column(
         Integer, CheckConstraint("macd_cross_type IN (0, 1, 2)", name="ck_cl_state_snapshot_macd_cross"),
-        nullable=True, comment="末笔极值至最新K线的DIFF/DEA交叉：NULL=无法判断，0=都不是，1=金叉，2=死叉",
+        nullable=True, comment="末笔极值以来最后一次DIFF/DEA交叉与笔方向匹配：NULL=无法判断，0=都不是，1=金叉，2=死叉",
     )
     macd_cross_rejection_type: Mapped[int | None] = mapped_column(
         Integer, CheckConstraint("macd_cross_rejection_type IN (0, 1, 2)", name="ck_cl_state_snapshot_macd_rejection"),

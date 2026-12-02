@@ -1,4 +1,4 @@
-"""DIFF/DEA cross events from the last stroke's price extreme through the latest original bar."""
+"""Latest DIFF/DEA cross from the last stroke's price extreme through the latest original bar."""
 
 from typing import Any
 
@@ -34,7 +34,11 @@ def macd_cross_type(cache: Any, *, stats: list | None = None) -> int | None:
     h = [row["macd_raw"] for row in window]
     if not all(finite(value) for value in h):
         return None
-    pairs = zip(h, h[1:])
-    if direction == BiDirectionType.DOWN:
-        return 1 if any(prev <= 0 < cur for prev, cur in pairs) else 0
-    return 2 if any(prev >= 0 > cur for prev, cur in pairs) else 0
+    # The first event found backwards supersedes all earlier events, even if it cancels the signal.
+    for i in range(len(h) - 1, 0, -1):
+        prev, cur = h[i - 1], h[i]
+        if prev <= 0 < cur:
+            return 1 if direction == BiDirectionType.DOWN else 0
+        if prev >= 0 > cur:
+            return 2 if direction == BiDirectionType.UP else 0
+    return 0
