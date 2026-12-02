@@ -1,6 +1,7 @@
 """缠论状态判断、快照构造和持久化。"""
 
 from .fenxing import last_structure_right_type
+from .macd_cross import macd_cross_type
 from .macd_cross_rejection import macd_cross_rejection_type
 from .macd_water import macd_water_state
 from .positions import calculate_positions, relative_pivot_position
@@ -16,6 +17,7 @@ __all__ = [
     "calculate_positions",
     "last_structure_right_type",
     "macd_water_state",
+    "macd_cross_type",
     "macd_cross_rejection_type",
     "persist_snapshots",
     "quasi_second_point_type",

@@ -136,6 +136,7 @@ def test_full_state_update_can_remove_only_uncovered_cn_stock_minute_states(tmp_
         "second_third_combined_type",
         "macd_water_state",
         "macd_cross_rejection_type",
+        "macd_cross_type",
     ):
         record[field] = None
     assert snapshot.persist_snapshots([record], prune_missing_30min=prune) == 0

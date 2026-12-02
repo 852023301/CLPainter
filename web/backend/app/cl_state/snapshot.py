@@ -20,6 +20,7 @@ def build_snapshot_record(
     from .second_third_combined import second_third_combined_type
     from .third_point import third_point_type
     from .macd_cache import cached_macd_stats
+    from .macd_cross import macd_cross_type
     from .macd_cross_rejection import macd_cross_rejection_type
     from .macd_water import macd_water_state
     from .positions import calculate_positions
@@ -41,6 +42,7 @@ def build_snapshot_record(
         "quasi_third_point_type": quasi_third_point_type(cache),
         "second_third_combined_type": second_third_combined_type(cache),
         "macd_water_state": macd_water_state(cache, stats=macd_stats),
+        "macd_cross_type": macd_cross_type(cache, stats=macd_stats),
         "macd_cross_rejection_type": macd_cross_rejection_type(
             cache, frequency=frequency, market=market, as_of=as_of, stats=macd_stats,
         ),
@@ -88,6 +90,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                 "quasi_third_point_type": record["quasi_third_point_type"],
                 "second_third_combined_type": record["second_third_combined_type"],
                 "macd_water_state": record["macd_water_state"],
+                "macd_cross_type": record["macd_cross_type"],
                 "macd_cross_rejection_type": record["macd_cross_rejection_type"],
             })
 
@@ -117,6 +120,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                     "quasi_third_point_type": statement.excluded.quasi_third_point_type,
                     "second_third_combined_type": statement.excluded.second_third_combined_type,
                     "macd_water_state": statement.excluded.macd_water_state,
+                    "macd_cross_type": statement.excluded.macd_cross_type,
                     "macd_cross_rejection_type": statement.excluded.macd_cross_rejection_type,
                     "calculated_at": func.current_timestamp(),
                 },

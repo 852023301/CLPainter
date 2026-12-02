@@ -58,6 +58,7 @@ _SCREENER_STATE_FIELDS = (
     ),
     ("last_structure_right_type", "右侧类型", ((0, "无分型"), (1, "底分型"), (2, "顶分型"))),
     ("macd_water_state", "MACD在水上/在水下", ((0, "都不是"), (1, "MACD在水上"), (2, "MACD在水下"))),
+    ("macd_cross_type", "MACD金叉/死叉", ((0, "都不是"), (1, "MACD金叉"), (2, "MACD死叉"))),
     ("macd_cross_rejection_type", "MACD拒绝金叉/拒绝死叉", ((0, "都不是"), (1, "拒绝死叉"), (2, "拒绝金叉"))),
     ("second_point_type", "二买/二卖", ((0, "都不是"), (1, "二买"), (2, "二卖"))),
     ("quasi_second_point_type", "类二买/类二卖", ((0, "都不是"), (1, "类二买"), (2, "类二卖"))),
@@ -74,6 +75,7 @@ _SCREENER_STATE_LIMITS = {
     "relative_previous_pivot_position": (0, 1, 2, 3),
     "last_structure_right_type": (0, 1, 2),
     "macd_water_state": (0, 1, 2),
+    "macd_cross_type": (0, 1, 2),
     "macd_cross_rejection_type": (0, 1, 2),
     "second_point_type": (0, 1, 2),
     "quasi_second_point_type": (0, 1, 2),
@@ -123,6 +125,7 @@ class StockScreenerQuery(BaseModel):
     relative_previous_pivot_position: int | None = None
     last_structure_right_type: int | None = None
     macd_water_state: int | None = None
+    macd_cross_type: int | None = None
     macd_cross_rejection_type: int | None = None
     second_point_type: int | None = None
     quasi_second_point_type: int | None = None

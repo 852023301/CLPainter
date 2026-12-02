@@ -1,22 +1,16 @@
 """Persistent MACD water state from the last stroke's directional price extreme to the latest bar."""
 
-from math import isfinite
-from numbers import Integral, Real
 from typing import Any
 
 import pandas as pd
 
 from .macd_cache import cached_macd_stats
-from ..toolbox.bi import BiBase, BiDirectionType
+from .macd_stroke import finite as _finite, last_stroke_extreme
+from ..toolbox.bi import BiDirectionType
 from ..toolbox.calculate import calculate_macd_indicator
-from ..toolbox.origin_kline import OriginKLine
 
 
 _WATER_LEVEL = -0.03
-
-
-def _finite(value: Any) -> bool:
-    return isinstance(value, Real) and not isinstance(value, bool) and isfinite(value)
 
 
 def _classify(direction: BiDirectionType, macd: float | None, diff: float | None) -> int | None:
@@ -29,40 +23,12 @@ def _classify(direction: BiDirectionType, macd: float | None, diff: float | None
     return 0
 
 
-def _price_extreme_index(stroke: BiBase, klines: list[OriginKLine]) -> int | None:
-    start, end = stroke.start_idx, stroke.end_idx
-    if not all(isinstance(i, Integral) and not isinstance(i, bool) for i in (start, end)):
-        return None
-    if not 0 <= start < end < len(klines):
-        return None
-    down = stroke.is_down()
-    best_price = float("inf") if down else -float("inf")
-    best_index = start
-    for i in range(start, end + 1):
-        price = klines[i].low if down else klines[i].high
-        if not _finite(price):
-            return None
-        # On equal prices, use the occurrence closest to the end of the stroke.
-        if (down and price <= best_price) or (not down and price >= best_price):
-            best_index, best_price = i, price
-    return best_index
-
-
 def macd_water_state(cache: Any, *, stats: list | None = None) -> int | None:
     """从末笔的实际价格极值到最新原始 K 线（含首尾），逐根判断 MACD 水位。"""
-    strokes = cache.bi_list
-    if not strokes:
+    extent = last_stroke_extreme(cache)
+    if extent is None:
         return None
-    stroke = strokes[-1]
-    direction = stroke.bi_type
-    if direction not in (BiDirectionType.DOWN, BiDirectionType.UP):
-        return None
-    klines = cache.origin_kline_data
-    if not klines:
-        return None
-    idx = _price_extreme_index(stroke, klines)
-    if idx is None:
-        return None
+    direction, klines, idx = extent
 
     # Complete dumps already contain the MACD chart for these same original K-lines.
     if stats is None:
