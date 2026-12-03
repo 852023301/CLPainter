@@ -60,6 +60,7 @@ _SCREENER_STATE_FIELDS = (
     ("macd_water_state", "MACD在水上/在水下", ((0, "都不是"), (1, "MACD在水上"), (2, "MACD在水下"))),
     ("macd_cross_type", "MACD金叉/死叉", ((0, "都不是"), (1, "MACD金叉"), (2, "MACD死叉"))),
     ("macd_cross_rejection_type", "MACD拒绝金叉/拒绝死叉", ((0, "都不是"), (1, "拒绝死叉"), (2, "拒绝金叉"))),
+    ("divergence_type", "背驰", ((0, "都不是"), (1, "上涨趋势背驰"), (2, "下跌趋势背驰"))),
     ("second_point_type", "二买/二卖", ((0, "都不是"), (1, "二买"), (2, "二卖"))),
     ("quasi_second_point_type", "类二买/类二卖", ((0, "都不是"), (1, "类二买"), (2, "类二卖"))),
     ("third_point_type", "三买/三卖", ((0, "都不是"), (1, "三买"), (2, "三卖"))),
@@ -78,6 +79,7 @@ _SCREENER_STATE_LIMITS = {
     "macd_cross_type": (0, 1, 2),
     "macd_cross_rejection_type": (0, 1, 2),
     "second_point_type": (0, 1, 2),
+    "divergence_type": (0, 1, 2),
     "quasi_second_point_type": (0, 1, 2),
     "third_point_type": (0, 1, 2),
     "quasi_third_point_type": (0, 1, 2),
@@ -128,6 +130,7 @@ class StockScreenerQuery(BaseModel):
     macd_cross_type: int | None = None
     macd_cross_rejection_type: int | None = None
     second_point_type: int | None = None
+    divergence_type: int | None = None
     quasi_second_point_type: int | None = None
     third_point_type: int | None = None
     quasi_third_point_type: int | None = None

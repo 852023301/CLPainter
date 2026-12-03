@@ -1,6 +1,7 @@
 """缠论状态判断、快照构造和持久化。"""
 
 from .fenxing import last_structure_right_type
+from .divergence import divergence_type
 from .macd_cross import macd_cross_type
 from .macd_cross_rejection import macd_cross_rejection_type
 from .macd_water import macd_water_state
@@ -15,6 +16,7 @@ from .snapshot import build_snapshot_record, persist_snapshots
 __all__ = [
     "build_snapshot_record",
     "calculate_positions",
+    "divergence_type",
     "last_structure_right_type",
     "macd_water_state",
     "macd_cross_type",

@@ -130,6 +130,7 @@ def test_full_state_update_can_remove_only_uncovered_cn_stock_minute_states(tmp_
     for field in (
         "last_structure_right_type",
         "second_point_type",
+        "divergence_type",
         "quasi_second_point_type",
         "third_point_type",
         "quasi_third_point_type",

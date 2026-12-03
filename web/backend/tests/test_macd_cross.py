@@ -104,6 +104,8 @@ def test_snapshot_and_reversible_migration_preserve_rejection_and_versioning(tmp
         assert c.exec_driver_sql(token).scalar_one() != old
         with pytest.raises(IntegrityError):
             c.exec_driver_sql('UPDATE cl_state_snapshot SET macd_cross_type=3')
+    # Test the pinned migration above, then exercise the current snapshot writer against the current schema.
+    command.upgrade(cfg, 'head')
     for direction, vals, expected in [(BiDirectionType.DOWN, [-1,-1,1,1,1,1], 1),
                                       (BiDirectionType.UP, [1,1,-1,-1,-1,-1], 2),
                                       (BiDirectionType.UP, [1,1,-1,-1,1,0], 0), (None, [1]*6, None)]:

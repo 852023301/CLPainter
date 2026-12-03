@@ -89,6 +89,7 @@ def test_version_is_stable_read_only_and_query_carries_metadata(freshness_api):
         ("macd_water_state", 2),
         ("macd_cross_rejection_type", 1),
         ("macd_cross_type", 1),
+        ("divergence_type", 2),
         ("frequency", "1week"),
         ("scope", "xianduan"),
     ],

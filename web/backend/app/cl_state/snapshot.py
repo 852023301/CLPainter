@@ -14,6 +14,7 @@ def build_snapshot_record(
 ) -> dict:
     """从已加载的缓存构造一条状态快照记录。"""
     from .fenxing import last_structure_right_type
+    from .divergence import divergence_type
     from .quasi_second_point import quasi_second_point_type
     from .quasi_third_point import quasi_third_point_type
     from .second_point import second_point_type
@@ -36,6 +37,7 @@ def build_snapshot_record(
         "relative_pivot_position": current_position,
         "relative_previous_pivot_position": previous_position,
         "last_structure_right_type": last_structure_right_type(cache),
+        "divergence_type": divergence_type(cache, stats=macd_stats),
         "second_point_type": second_point_type(cache),
         "quasi_second_point_type": quasi_second_point_type(cache),
         "third_point_type": third_point_type(cache),
@@ -84,6 +86,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                 "relative_pivot_position": record["relative_pivot_position"],
                 "relative_previous_pivot_position": record["relative_previous_pivot_position"],
                 "last_structure_right_type": record["last_structure_right_type"],
+                "divergence_type": record["divergence_type"],
                 "second_point_type": record["second_point_type"],
                 "quasi_second_point_type": record["quasi_second_point_type"],
                 "third_point_type": record["third_point_type"],
@@ -114,6 +117,7 @@ def persist_snapshots(records: list[dict], *, prune_missing_30min: bool = False)
                     "relative_pivot_position": statement.excluded.relative_pivot_position,
                     "relative_previous_pivot_position": statement.excluded.relative_previous_pivot_position,
                     "last_structure_right_type": statement.excluded.last_structure_right_type,
+                    "divergence_type": statement.excluded.divergence_type,
                     "second_point_type": statement.excluded.second_point_type,
                     "quasi_second_point_type": statement.excluded.quasi_second_point_type,
                     "third_point_type": statement.excluded.third_point_type,
