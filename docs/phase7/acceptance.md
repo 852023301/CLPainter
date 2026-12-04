@@ -2,8 +2,8 @@
 
 ## 数据
 
-- 生产 raw：`/mnt/DataDepartmentTest/home/wjl/data_set`（只读）
-- 隔离输出：`/mnt/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2`
+- 生产 raw：`/DataDepartmentTest/home/wjl/data_set`（只读）
+- 隔离输出：`/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2`
 - 生产 curated 未被覆盖
 
 ## 全量结果
@@ -128,7 +128,7 @@ right_tzxl_later_exceeds_left: 201
 已在容器内重新生成容器兼容缓存：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev_phase7_v2
+/DataDepartmentTest/home/wjl/data_set_dev_phase7_v2
 ```
 
 该目录的 `pv_data`、`old_pv_data`、`instrument.db` 软链到生产 `data_set`，只读使用；写入只发生在 `dump/curated` 和 `dump/chart_payload`。
@@ -144,7 +144,7 @@ right_tzxl_later_exceeds_left: 201
 容器 `settings.py` 的 `DEFAULT_DATA_ROOT` 已改为：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev_phase7_v2
+/DataDepartmentTest/home/wjl/data_set_dev_phase7_v2
 ```
 
 gunicorn master 已执行 `kill -HUP` 平滑重启。
@@ -300,7 +300,7 @@ http://172.17.1.5:15003/phase7_visual_report_v3_first_segment/
 测试容器已改为直接读取宿主机 v3 结果：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_phase7_validation_v3
+/DataDepartmentTest/home/wjl/data_set_phase7_validation_v3
 ```
 
 容器 `load_data_cache_pickle` 已改为使用 `_load_pickle_compatible`，可以反序列化宿主机生成的 `CLPainter...` 模块路径 pickle。
@@ -490,7 +490,7 @@ ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1
 
 ## 2026-11-14 全量验证结果（最新）
 
-> 本节结果覆盖前面的旧计数。测试环境数据根为 `/mnt/DataDepartmentTest/home/wjl/data_set_dev`。
+> 本节结果覆盖前面的旧计数。测试环境数据根为 `/DataDepartmentTest/home/wjl/data_set_dev`。
 
 ### 全量 dump
 
@@ -501,7 +501,7 @@ ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1
 已清理源目录中不存在的旧缓存 `561970SH` 五个周期，移动到：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/stale_20261114
+/DataDepartmentTest/home/wjl/data_set_dev/dump/stale_20261114
 ```
 
 当前 `curated` 和 `chart_payload` 均为 38855 个文件。
@@ -652,8 +652,8 @@ http://172.17.1.5:15003/phase7_visual_report_v4_later_exceeds_changed/
 因此 v4 测试环境结果冻结为当前候选版本：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/curated
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/chart_payload
+/DataDepartmentTest/home/wjl/data_set_dev/dump/curated
+/DataDepartmentTest/home/wjl/data_set_dev/dump/chart_payload
 ```
 
 下一步在独立 shadow 目录验证 `ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1`，不影响已验收的 v4。
@@ -669,7 +669,7 @@ ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1
 输出：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_shadow
+/DataDepartmentTest/home/wjl/data_set_dev/dump_shadow
 ```
 
 结果：
@@ -763,8 +763,8 @@ ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1
 v5 输出：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/chart_payload
+/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
+/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/chart_payload
 ```
 
 全量 dump：
@@ -855,7 +855,7 @@ v5 冻结信息：
 
 ```text
 APP_ENV=test
-CACHE_DUMP_DIR=/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
+CACHE_DUMP_DIR=/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
 ENABLE_XIANDUAN_REPAIR_LOOP=0
 ENABLE_XIANDUAN_LOCAL_RESEGMENT=0
 ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1
@@ -865,7 +865,7 @@ gunicorn master 已平滑重启，启动日志确认：
 
 ```text
 Environment: test
-Cache Dir: /mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
+Cache Dir: /DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
 ```
 
 API 冒烟：
@@ -962,7 +962,7 @@ API 冒烟：
 
 ```text
 Environment: test
-Cache Dir: /mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
+Cache Dir: /DataDepartmentTest/home/wjl/data_set_dev/dump_v5/curated
 ```
 
 ## 2026-11-14 P2 第二轮：首段极值搜索整合
@@ -1226,8 +1226,8 @@ instrument_p9.db
 保留：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_v5
+/DataDepartmentTest/home/wjl/data_set_dev/dump
+/DataDepartmentTest/home/wjl/data_set_dev/dump_v5
 ```
 
 释放约 780G 临时空间。
@@ -1467,7 +1467,7 @@ sha256: 565d9de47f23ce94458a92f115f291d7ccad38eccc8580af28c931ceaf4823e1
 - 历史验证目录和 `data_set_dev/data_set_dev` 嵌套副本已删除。
 - 旧 `data_set_dev/dump`（v4）已删除。
 - `data_set_dev/dump_v5` 已改名为 `data_set_dev/dump`。
-- 当前测试缓存：`/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`。
+- 当前测试缓存：`/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`。
 - 改名后 snapshot 与 v5 基线一致：`changed: 0`。
 - 当前不再保留本地 v4 回滚缓存。
 

@@ -51,4 +51,4 @@ DDP 单元测试使用注入的确定日历；另做一次真实接口只读校�
 - 使用原真实取数批次开始时间 2026-11-20T23:42:05+08:00，仅补跑状态更新及归档；不重采行情、不重聚合、不重导出缓存。
 - 补跑于 2026-11-21 10:36:26 成功结束，退出码 0。已登记缓存 38,860，未登记 15 份保留；状态成功 38,860、跳过 0、失败 0、找不到 instrument 0；归档成功 2、失败 0。
 - 2026-11-20：日三买 14 个，相比 2026-11-19 新增 2、移出 7、保留 12；日二三合买 0 个，新增 0、移出 3、保留 0（成功空结果，不是漏保存）。旧版本、自选和方案内容及 15 份孤立文件均已校验保留。
-- 补跑日志：/mnt/DataDepartmentTest/home/wjl/data_set_dev/logs/pipelines/recover-orphans-20261121-101916/replay.log。部署备份与校验：/home/wjl/TechFinWorkSpace_v2/temp_dir/clpainter-orphan-fix-20261121-101916。
+- 补跑日志：/DataDepartmentTest/home/wjl/data_set_dev/logs/pipelines/recover-orphans-20261121-101916/replay.log。部署备份与校验：/home/wjl/TechFinWorkSpace_v2/temp_dir/clpainter-orphan-fix-20261121-101916。

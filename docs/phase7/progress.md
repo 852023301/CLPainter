@@ -17,13 +17,13 @@
 早期实验使用：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/curated
+/DataDepartmentTest/home/wjl/data_set_dev/dump/curated
 ```
 
 最终保守模式验证使用生产 raw 的隔离输出：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2/dump/curated
+/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2/dump/curated
 ```
 
 ## 不变量定义
@@ -392,7 +392,7 @@ new_xd_violations: end=81, start=6, penetrates=51
 为避免覆盖生产 curated，使用独立数据根：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev_phase7
+/DataDepartmentTest/home/wjl/data_set_dev_phase7
 ```
 
 其中：
@@ -418,7 +418,7 @@ ENABLE_XIANDUAN_LOCAL_RESEGMENT=1
 新目录：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev_phase7/dump/curated
+/DataDepartmentTest/home/wjl/data_set_dev_phase7/dump/curated
 ```
 
 结果：
@@ -476,13 +476,13 @@ flags on:  xd_changed=220
 使用生产 raw 数据：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set
+/DataDepartmentTest/home/wjl/data_set
 ```
 
 隔离输出：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_phase7_validation
+/DataDepartmentTest/home/wjl/data_set_phase7_validation
 ```
 
 全量导出：
@@ -669,7 +669,7 @@ use_local_resegment = False
 使用生产 raw 数据只读、隔离输出：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2
+/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2
 ```
 
 开启：
@@ -716,7 +716,7 @@ ENABLE_XIANDUAN_LOCAL_RESEGMENT=0
 生产 raw 数据只读，输出隔离目录：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2
+/DataDepartmentTest/home/wjl/data_set_phase7_validation_v2
 ```
 
 生产 curated 未覆盖。
@@ -839,7 +839,7 @@ spot check failures: 0
 
 - 测试容器：`CLPainter`
 - 容器代码备份：`/root/CLPainter_backup_20261112`
-- 容器兼容缓存：`/mnt/DataDepartmentTest/home/wjl/data_set_dev_phase7_v2`
+- 容器兼容缓存：`/DataDepartmentTest/home/wjl/data_set_dev_phase7_v2`
 - 容器内全量导出：成功 38860，失败 0
 - 容器 `DEFAULT_DATA_ROOT` 已切到新缓存目录
 - gunicorn 已平滑重启
@@ -980,7 +980,7 @@ http://172.17.1.5:15003/phase7_visual_report_v3_later_exceeds_changed/
 - 新增实验性通用合法拆分搜索 `legal_splits.py`，通过 `ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1` 启用，默认关闭。
 - 修正回归测试基线：S15 数据日期推进；S24/S27 新 fake 首段；S25 尾部 real/fake 归属。
 - 测试结果：`82 passed, 4 skipped`。
-- 已启动测试环境全量 dump，输出到 `/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`。
+- 已启动测试环境全量 dump，输出到 `/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`。
 
 ## 2026-11-14 全量验证结果
 
@@ -999,7 +999,7 @@ http://172.17.1.5:15003/phase7_visual_report_v3_later_exceeds_changed/
 - 用户确认 `phase7_visual_report_v4_later_exceeds_changed` 全部无问题。
 - v4 冻结为当前候选版本，冻结信息写入 `phase7_v4_freeze.json`。
 - 启动独立 shadow 全量 dump，验证 `ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1`：
-  - 输出：`/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump_shadow`
+  - 输出：`/DataDepartmentTest/home/wjl/data_set_dev/dump_shadow`
   - 参考：已验收的 v4 `dump/curated`
   - 不影响 v4 主目录。
 
@@ -1217,7 +1217,7 @@ http://172.17.1.5:15003/phase7_visual_report_v3_later_exceeds_changed/
 - 删除 `data_set_dev/data_set_dev` 嵌套副本。
 - 删除旧 `data_set_dev/dump`（v4 回滚）。
 - 将 `data_set_dev/dump_v5` 改名为 `data_set_dev/dump`。
-- 测试容器 `CACHE_DUMP_DIR` 更新为 `/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`。
+- 测试容器 `CACHE_DUMP_DIR` 更新为 `/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`。
 - 改名后全量 snapshot 与 v5 基线一致：`changed: 0`。
 - 当前测试数据：`dump/curated` 38855，`dump/chart_payload` 38855。
 - 当前不再保留本地 v4 回滚缓存。

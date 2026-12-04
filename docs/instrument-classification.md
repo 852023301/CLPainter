@@ -99,8 +99,8 @@ python /home/wjl/TechFinWorkSpace_v2/CLPainter/web/backend/scripts/data_ingestio
 
 ## 2026-11-21 测试容器执行记录
 
-- 容器 clpainter-test，APP_ENV=test，目标数据库 /mnt/DataDepartmentTest/home/wjl/data_set_dev/instrument.db，未操作生产容器或生产数据库。
-- 迁移前已通过 SQLite 在线备份保存到 /mnt/DataDepartmentTest/home/wjl/data_set_dev/backups/instrument-classification-d3t229qt/instrument.db；相同目录保留原模型、原流水线、备份清单及 classification-run.log。
+- 容器 clpainter-test，APP_ENV=test，目标数据库 /DataDepartmentTest/home/wjl/data_set_dev/instrument.db，未操作生产容器或生产数据库。
+- 迁移前已通过 SQLite 在线备份保存到 /DataDepartmentTest/home/wjl/data_set_dev/backups/instrument-classification-d3t229qt/instrument.db；相同目录保留原模型、原流水线、备份清单及 classification-run.log。
 - 已迁移到 a8e4c1d6f0b3，并使用隔离任务环境完成正式采集写入：5,224 行、107,554 条有效概念关系、5,233 条地域关系；1 个标的的概念未知，保存 NULL，行业缺失为 0。
 - 写入后检查：每个 instrument 一行、应覆盖标的遗漏为 0、范围外标的为 0、分类外键违规为 0、数据库 integrity_check 为 ok，分类表九列均不包含时间字段。
 - 当前测试容器流水线已同步解释器选择逻辑，仅分类步骤使用 .venv-classification；共享环境 pandas 3.1.1 未被卸载或替换，分类环境独立安装 pandas 2.3.3。未重启容器或 Web 服务。
@@ -129,7 +129,7 @@ python /home/wjl/TechFinWorkSpace_v2/CLPainter/web/backend/scripts/data_ingestio
 
 - 目标为 clpainter-test（测试端口 15001，APP_ENV=test），只合入分类展示所需的五个运行文件：分类读取模块、分类局部模板、独立样式，以及测试容器现有 API/主模板上的分类增量。
 - 当前工作区还存在并行开发的历史选股工作区和统一数据清理改动，本次没有将这些未发布功能一并覆盖到测试容器。部署前确认容器 API、主模板与本轮 UI 开发前的基线哈希完全一致。
-- 代码回滚备份：/mnt/DataDepartmentTest/home/wjl/data_set_dev/backups/classification-ui-p9uipu8f，含原文件、五文件部署包及 SHA256 清单；本次不改数据库，因此未为 UI 发布另行复制数据库。
+- 代码回滚备份：/DataDepartmentTest/home/wjl/data_set_dev/backups/classification-ui-p9uipu8f，含原文件、五文件部署包及 SHA256 清单；本次不改数据库，因此未为 UI 发布另行复制数据库。
 - 读取模块改为同一 app 命名空间内导入 ORM，兼容 Gunicorn 的 app.main 入口和宿主机 CLPainter 包入口；新增子进程用例先复现重复 ORM 映射，再验证修复。
 - 本地分类 HTTP/入口检查 13 项通过、当前前端模板检查 15 项通过；按容器原有界面加分类组件制作的发布包另有 14 项前端检查通过。
 - 容器新进程 app.main 预检返回 200，宁德时代 41 个概念标签；Gunicorn master PID 10 接收 HUP 平滑重载，worker 从 369/370 替换为 2064/2066，未重启容器。
@@ -146,5 +146,5 @@ python /home/wjl/TechFinWorkSpace_v2/CLPainter/web/backend/scripts/data_ingestio
 - 对应旧的折叠/浮层断言已按新需求替换为无折叠、无预览截断、完整 80 项标签、无内部高度限制及正常文档流的断言；没有删除数据安全或缓存刷新验证。
 - 本地分类页面测试 13 项通过，前端模板检查 15 项通过。
 - 测试服务已同步三个展示文件，无需 Python 重载；worker 仍为 2064/2066，分类表仍有 5,224 行，未修改数据或后端接口。
-- 六只常用股票和最大概念标的 000988SZ（83 项）均返回 200，全部标签可直接显示；样式 200，新 ETag 条件请求 304。回滚备份 /mnt/DataDepartmentTest/home/wjl/data_set_dev/backups/concepts-flat-3gfnzjga。
+- 六只常用股票和最大概念标的 000988SZ（83 项）均返回 200，全部标签可直接显示；样式 200，新 ETag 条件请求 304。回滚备份 /DataDepartmentTest/home/wjl/data_set_dev/backups/concepts-flat-3gfnzjga。
 - 本次全量回归为 450 通过、1 个既有 S25 失败，日志 /tmp/clpainter-concepts-flat-tests.log；没有修改或放宽该算法回归断言。

@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 env_path = Path(__file__).resolve().parent.parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)  # 加载入 os.environ 但不覆写环境变量
 
-DEFAULT_DATA_ROOT = Path("/mnt/DataDepartmentTest/home/wjl/data_set_dev")
+DEFAULT_DATA_ROOT = Path("/DataDepartmentTest/home/wjl/data_set_dev")
 
 
 class Settings(BaseSettings):

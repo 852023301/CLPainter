@@ -169,7 +169,7 @@
 
 ### 修复前已确认的事实
 - 原 Compose 已通过项目名、容器名、端口和网络区分服务。
-- 但是基础配置把整个 /DataDepartmentTest 和 /mnt/DataDepartmentTest 可写挂给服务，测试进程因此也能到达生产目录。
+- 但是基础配置把整个 /DataDepartmentTest 可写挂给服务，测试进程因此也能到达生产目录。
 - 没有证据表明已经发生生产数据误写；这是潜在风险治理，不应描述成既成数据事故。
 
 ### 请分别决定
@@ -239,7 +239,7 @@ Q1、Q2 已完成原授权范围；Q6 于 2026-11-19 追加授权，最新处理
 
 - 用户改为要求修复 Q6，并要求使用冒号短语法挂载；全部使用明确的 `host:container:ro/rw`。
 - 公共 Compose 只挂载 `/DataDepartment/SourceData`，权限为只读；移除三个共享整根挂载；按用户确认保留 `privileged: true`。
-- 生产 override 只可写挂载 `/mnt/DataDepartmentTest/home/wjl/data_set`；测试 override 只可写挂载同级 `data_set_dev`。
+- 生产 override 只可写挂载 `/DataDepartmentTest/home/wjl/data_set`；测试 override 只可写挂载同级 `data_set_dev`。
 - Docker Compose v2.34.0 实际解析两套配置通过；与修复前比较，除 volumes 外的全部解析配置一致，包括镜像、端口、环境变量和命令。
 - 使用现有 4.0 镜像、保留 privileged: true 分别运行生产/测试一次性挂载探针：只看得到本环境数据根，另一环境数据根和旧 /DataDepartmentTest 别名不可见，公共数据源为 ro，本环境数据根挂载为 rw。
 - 探针只检查挂载与读取已有文件，没有启动应用、执行数据库迁移、写入生产或测试业务数据；探针容器已清理，未发布端口。

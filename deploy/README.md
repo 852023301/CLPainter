@@ -71,17 +71,17 @@ volumes:
 
 ```yaml
 volumes:
-  - "/mnt/DataDepartmentTest/home/wjl/data_set:/mnt/DataDepartmentTest/home/wjl/data_set:rw"
+  - "/DataDepartmentTest/home/wjl/data_set:/DataDepartmentTest/home/wjl/data_set:rw"
 ```
 
 测试 override 只允许写测试数据：
 
 ```yaml
 volumes:
-  - "/mnt/DataDepartmentTest/home/wjl/data_set_dev:/mnt/DataDepartmentTest/home/wjl/data_set_dev:rw"
+  - "/DataDepartmentTest/home/wjl/data_set_dev:/DataDepartmentTest/home/wjl/data_set_dev:rw"
 ```
 
-不再挂载整个 `/DataDepartment`、`/DataDepartmentTest` 或 `/mnt/DataDepartmentTest`。
+不再挂载整个 `/DataDepartment` 或 `/DataDepartmentTest`。
 容器不负责挂载 Ceph/NFS：宿主机先完成挂载，再把指定子目录 bind 进去。
 以后如需额外公共数据源，应单独添加必要的只读子目录，不恢复可写整根挂载。
 修改数据根时，需要同时更新对应 override 和环境文件中的数据路径。

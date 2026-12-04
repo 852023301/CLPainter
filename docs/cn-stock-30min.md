@@ -55,7 +55,7 @@
 已对六类检查覆盖的四个分钟案例（000002SZ、000034SZ、000048SZ、000063SZ）用修改前代码、相同真实行情重放，结构和严格审计结果均一致；本轮不改变笔、线段或中枢算法、不放宽检查。以上样例及五个日线重建差异均进入 Old/New 报告，等待人工验收。
 
 ## 验收产物
-独立根目录：/mnt/DataDepartmentTest/home/wjl/data_set_dev/cn_stock_30min_validation_20261125_rCB6eR
+独立根目录：/DataDepartmentTest/home/wjl/data_set_dev/cn_stock_30min_validation_20261125_rCB6eR
 - verification_summary.json：自动检查总览与人工待验收状态。
 - full_dump.log / full_dump.exit：本次修正后新启动的全量硬门禁证据。
 - old_structures.jsonl / new_structures.jsonl / structure_compare.log：全量结构对比。
@@ -84,7 +84,7 @@
 - 完整严格审计没有新增异常类型；30min 仍有 1362 项既有同类极值检查触发，人工看图尚未完成。本次发布是测试环境供用户审核，不等同于生产或画线语义验收通过；第一次 0/0/0 的静态报告只作历史证据，以当前 15001 / 0/0/1 结果为准。
 
 ### 发布备份与回滚
-- 发布候选与全量重建：/mnt/DataDepartmentTest/home/wjl/data_set_dev/cn_stock_30min_release_20261125_H4FQEC
+- 发布候选与全量重建：/DataDepartmentTest/home/wjl/data_set_dev/cn_stock_30min_release_20261125_H4FQEC
 - 镜像、代码、SQLite 备份与发布证据：/home/wjl/TechFinWorkSpace_v2/temp_dir/clpainter-30min-deploy-20261125-Prh6EZ
 - 发布日志 publication.log / publication_journal.json；实际入口检查 http_external/summary.json；数据库保护 protected_database.before.json / after.json；原文件清单 protected_files.before.json。
 - 回滚镜像：harbor.techfin.ai/wjl-toolkit/cl_painter:before-30min-20261125-h4fqec。

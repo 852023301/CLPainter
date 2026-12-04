@@ -11,13 +11,13 @@
 
 ## 1. 当前测试环境状态
 
-- 测试数据：`/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump`
+- 测试数据：`/DataDepartmentTest/home/wjl/data_set_dev/dump`
 - 测试容器：`CLPainter`
 - 容器配置：`/root/CLPainter/web/backend/.env`
 - 容器代码备份：`/root/CLPainter_backup_20261114_203111`
 - 测试容器当前使用：
   - `APP_ENV=test`
-  - `CACHE_DUMP_DIR=/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`
+  - `CACHE_DUMP_DIR=/DataDepartmentTest/home/wjl/data_set_dev/dump/curated`
   - `ENABLE_XIANDUAN_REPAIR_LOOP=0`
   - `ENABLE_XIANDUAN_LOCAL_RESEGMENT=0`
   - `ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1`
@@ -62,8 +62,8 @@ web/backend/tests/
 
 ```text
 APP_ENV=production
-DEFAULT_DATA_ROOT=/mnt/DataDepartmentTest/home/wjl/data_set
-CACHE_DUMP_DIR=/mnt/DataDepartmentTest/home/wjl/data_set/dump/curated
+DEFAULT_DATA_ROOT=/DataDepartmentTest/home/wjl/data_set
+CACHE_DUMP_DIR=/DataDepartmentTest/home/wjl/data_set/dump/curated
 ENABLE_XIANDUAN_REPAIR_LOOP=0
 ENABLE_XIANDUAN_LOCAL_RESEGMENT=0
 ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1
@@ -88,16 +88,16 @@ ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1
 
 ```bash
 cd /root/CLPainter
-DATA_DIR=/mnt/DataDepartmentTest/home/wjl/data_set/pv_data \
-OLD_DATA_DIR=/mnt/DataDepartmentTest/home/wjl/data_set/old_pv_data \
-CACHE_DUMP_DIR=/mnt/DataDepartmentTest/home/wjl/data_set/dump/curated \
-DB_PATH=/mnt/DataDepartmentTest/home/wjl/data_set/instrument.db \
+DATA_DIR=/DataDepartmentTest/home/wjl/data_set/pv_data \
+OLD_DATA_DIR=/DataDepartmentTest/home/wjl/data_set/old_pv_data \
+CACHE_DUMP_DIR=/DataDepartmentTest/home/wjl/data_set/dump/curated \
+DB_PATH=/DataDepartmentTest/home/wjl/data_set/instrument.db \
 ENABLE_XIANDUAN_REPAIR_LOOP=0 \
 ENABLE_XIANDUAN_LOCAL_RESEGMENT=0 \
 ENABLE_XIANDUAN_LEGAL_SPLIT_SEARCH=1 \
 PYTHONPATH=/root/CLPainter/web/backend \
 python web/backend/scripts/cache/dump_stock_caches.py \
-  --source-dirs /mnt/DataDepartmentTest/home/wjl/data_set/pv_data
+  --source-dirs /DataDepartmentTest/home/wjl/data_set/pv_data
 ```
 
 要求：
@@ -133,10 +133,10 @@ python web/backend/scripts/cache/dump_stock_caches.py \
 
 ```bash
 cp -a /root/CLPainter /root/CLPainter_backup_$(date +%Y%m%d_%H%M%S)
-mv /mnt/DataDepartmentTest/home/wjl/data_set/dump/curated \
-   /mnt/DataDepartmentTest/home/wjl/data_set/dump/curated_backup_$(date +%Y%m%d_%H%M%S)
-mv /mnt/DataDepartmentTest/home/wjl/data_set/dump/chart_payload \
-   /mnt/DataDepartmentTest/home/wjl/data_set/dump/chart_payload_backup_$(date +%Y%m%d_%H%M%S)
+mv /DataDepartmentTest/home/wjl/data_set/dump/curated \
+   /DataDepartmentTest/home/wjl/data_set/dump/curated_backup_$(date +%Y%m%d_%H%M%S)
+mv /DataDepartmentTest/home/wjl/data_set/dump/chart_payload \
+   /DataDepartmentTest/home/wjl/data_set/dump/chart_payload_backup_$(date +%Y%m%d_%H%M%S)
 ```
 
 回滚时恢复代码和缓存目录，并平滑重启 gunicorn。

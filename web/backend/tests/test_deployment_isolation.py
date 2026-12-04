@@ -8,8 +8,8 @@ import yaml
 
 PROJECT_DIR = Path(__file__).resolve().parents[3]
 DATA_ROOTS = {
-    "prod": "/mnt/DataDepartmentTest/home/wjl/data_set",
-    "test": "/mnt/DataDepartmentTest/home/wjl/data_set_dev",
+    "prod": "/DataDepartmentTest/home/wjl/data_set",
+    "test": "/DataDepartmentTest/home/wjl/data_set_dev",
 }
 SOURCE_DATA = "/DataDepartment/SourceData"
 

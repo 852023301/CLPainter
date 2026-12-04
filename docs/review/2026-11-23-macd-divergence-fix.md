@@ -86,7 +86,7 @@ NaN、Infinity、None、非数字和嵌套数列抛出 ValueError，不伪装成
 全量 dump 输出隔离在：
 
 ```text
-/mnt/DataDepartmentTest/home/wjl/data_set_dev/macd_side_validation_20261123/dump/
+/DataDepartmentTest/home/wjl/data_set_dev/macd_side_validation_20261123/dump/
 ```
 
 全量运行的退出码、日志与新旧输入数据保存在本次聊天的独立可视化目录中。

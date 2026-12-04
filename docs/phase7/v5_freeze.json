@@ -8,9 +8,9 @@
     "start_extreme_deviation": 501
   },
   "candidate": "phase7_v5",
-  "chart_payload": "/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/chart_payload",
-  "curated": "/mnt/DataDepartmentTest/home/wjl/data_set_dev/dump/curated",
-  "data_root": "/mnt/DataDepartmentTest/home/wjl/data_set_dev",
+  "chart_payload": "/DataDepartmentTest/home/wjl/data_set_dev/dump/chart_payload",
+  "curated": "/DataDepartmentTest/home/wjl/data_set_dev/dump/curated",
+  "data_root": "/DataDepartmentTest/home/wjl/data_set_dev",
   "dump": {
     "failed": 0,
     "success": 38855
