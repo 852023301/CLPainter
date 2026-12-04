@@ -201,6 +201,7 @@ v2.3.0:
 | 三类买卖点 | ✅ [三买、三卖](docs/clstate/笔/三买三卖.md) · ✅ [类三买、类三卖](docs/clstate/笔/类三买类三卖.md) |
 | 组合买卖点 | ✅ [二三合买、二三合卖](docs/clstate/笔/二三合买二三合卖.md) · [类二三合买（待定义）](docs/clstate/笔/二三合买二三合卖.md#待定义类二三合买) |
 | 背驰 | [笔的力度比较、盘整背驰与趋势背驰](docs/clstate/笔/背驰.md) |
+| 成交量 | [尾部成交量（放量 / 缩量）](docs/clstate/笔/尾部成交量.md) |
 | MACD 状态 | [在水上 / 水下](docs/clstate/笔/MACD在水上水下.md) · [金叉 / 死叉](docs/clstate/笔/MACD金叉死叉.md) · [拒绝金叉 / 死叉](docs/clstate/笔/MACD拒绝金叉死叉.md) |
 
 -------------------

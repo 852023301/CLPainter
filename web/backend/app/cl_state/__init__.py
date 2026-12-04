@@ -9,6 +9,7 @@ from .positions import calculate_positions, relative_pivot_position
 from .quasi_second_point import quasi_second_point_type
 from .quasi_third_point import quasi_third_point_type
 from .second_point import second_point_type
+from .tail_volume import tail_volume_type
 from .second_third_combined import second_third_combined_type
 from .third_point import third_point_type
 from .snapshot import build_snapshot_record, persist_snapshots
@@ -26,6 +27,7 @@ __all__ = [
     "quasi_third_point_type",
     "relative_pivot_position",
     "second_point_type",
+    "tail_volume_type",
     "second_third_combined_type",
     "third_point_type",
 ]

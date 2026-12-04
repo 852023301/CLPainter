@@ -4,7 +4,7 @@ from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integ
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from CLPainter.web.backend.app.db.base import Base
-from CLPainter.web.backend.app.db.screener_revision_v4 import revision_table
+from CLPainter.web.backend.app.db.screener_revision_v5 import revision_table
 
 
 class Instrument(Base):
@@ -239,6 +239,10 @@ class ClStateSnapshot(Base):
         Integer,
         nullable=True,
         comment="最后一笔的二三合买/二三合卖类型：NULL=无法判断，0=都不是，1=二三合买，2=二三合卖",
+    )
+    tail_volume_type: Mapped[int | None] = mapped_column(
+        Integer, CheckConstraint("tail_volume_type IN (0, 1, 2)", name="ck_cl_state_snapshot_tail_volume"),
+        nullable=True, comment="末笔右侧分型三根合并K线的成交量变化：NULL=无法判断，0=都不是，1=放量，2=缩量",
     )
     divergence_type: Mapped[int | None] = mapped_column(
         Integer, CheckConstraint("divergence_type IN (0, 1, 2)", name="ck_cl_state_snapshot_divergence"),

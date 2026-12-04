@@ -84,8 +84,10 @@ def test_ddp_adapter_uses_the_public_calendar_api(monkeypatch):
     assert calls == [{"start": "2026-11-20", "length": 2, "out": "list", "secumarket": "CN"}]
 
 
-@pytest.mark.parametrize("field", ["macd_water_state", "macd_cross_rejection_type", "macd_cross_type", "divergence_type"])
-def test_archive_uses_macd_state(history_db, field):
+@pytest.mark.parametrize("field", [
+    "macd_water_state", "macd_cross_rejection_type", "macd_cross_type", "divergence_type", "tail_volume_type",
+])
+def test_archive_uses_state_filter(history_db, field):
     with Session(history_db) as session:
         session.get(models.StockScreenerPreset, 1).filters = {"frequency": "1day", field: 0}
         session.commit()
