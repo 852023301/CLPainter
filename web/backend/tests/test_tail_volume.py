@@ -39,8 +39,8 @@ def cache(volumes, starts=(0, 1, 2), ends=(0, 1, 2), direction=BiDirectionType.U
         ([3, 2, 1], 2),
         ([2, 2, 1], 2),
         ([2, 1, 1], 2),
-        ([80, 120, 90], 0),
-        ([120, 80, 90], 0),
+        ([80, 120, 90], 1),
+        ([120, 80, 90], 1),
         ([5, 5, 5], 0),
         ([0, 0, 0], 0),
         ([0, 0, 1], 1),
@@ -55,6 +55,12 @@ def test_sums_each_closed_range_and_ignores_other_volume_bars():
     # Totals 12, 15, 18 rise; averages and last-member volumes 6, 5, 9 do not.
     data = cache([None, 6, 6, 5, 5, 5, 9, 9, None], starts=(1, 3, 6), ends=(2, 5, 7))
     data.bi_list[-1].end_idx = 4
+    assert tail_volume_type(data) == 1
+
+
+def test_mixed_group_totals_expand_even_as_averages_decline():
+    # Totals: 20 -> 8 -> 14; all three groups end on an original bar with volume 8.
+    data = cache([12, 8, 8, 3, 3, 8], starts=(0, 2, 3), ends=(1, 2, 5))
     assert tail_volume_type(data) == 1
 
 
@@ -147,7 +153,7 @@ def test_migration_snapshot_updates_and_versioning(tmp_path, monkeypatch):
         with pytest.raises(IntegrityError):
             conn.exec_driver_sql("UPDATE cl_state_snapshot SET tail_volume_type=3")
     command.upgrade(cfg, "head")
-    for volumes, expected in [([0, 0, 2], 1), ([2, 0, 0], 2), ([2, 0, 2], 0), ([3, 2, None], None)]:
+    for volumes, expected in [([0, 0, 2], 1), ([2, 0, 0], 2), ([2, 0, 2], 1), ([2, 2, 2], 0), ([1, 2, None], None)]:
         rec = build_snapshot_record(cache(volumes), code="A", market="cn", asset_class="stock", frequency="1day")
         assert rec["tail_volume_type"] == expected and persist_snapshots([rec]) == 0
         with engine.connect() as conn:

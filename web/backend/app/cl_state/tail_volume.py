@@ -45,7 +45,7 @@ def tail_volume_type(cache: Any) -> int | None:
         previous_end = end
 
     a, b, c = totals
-    if a <= b <= c and a < c:
+    if b > a or c > b:
         return 1
     if a >= b >= c and a > c:
         return 2
