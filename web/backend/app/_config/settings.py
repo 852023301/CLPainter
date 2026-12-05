@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     ENABLE_XIANDUAN_STRICT_FAKE_ROLES: bool = True
     ENABLE_XIANDUAN_EQUAL_EXTREME_SEAMS: bool = True
     ENABLE_XIANDUAN_PREFIX_FIRST: bool = True
+    ENABLE_XIANDUAN_ADJACENT_SPLIT_RECOVERY: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

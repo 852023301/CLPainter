@@ -241,7 +241,10 @@ def postprocess_xian_duan(
         features = tzxl_list
         if equal_extremes:
             result, features = resolve_equal_extreme_seams(result, features, bi_list, equal_extremes, reference_segments)
-        result = finalize_segment_roles(result, features, bi_list, split_parents)
+        result = finalize_segment_roles(
+            result, features, bi_list, split_parents,
+            recover_adjacent_splits=settings.ENABLE_XIANDUAN_ADJACENT_SPLIT_RECOVERY,
+        )
         if settings.ENABLE_XIANDUAN_PREFIX_FIRST:
             result = prepend_missing_first(result, features, bi_list)
         if features is not tzxl_list:

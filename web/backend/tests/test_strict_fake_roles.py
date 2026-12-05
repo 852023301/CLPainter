@@ -81,6 +81,7 @@ def test_prefer_a_legal_boundary_over_rollback_to_a_penetrated_parent(monkeypatc
     from CLPainter.web.backend.scripts.validation.check_xianduan_invariants import _check_segment_extremes
     path = require_raw_data / f'freq=30min/market=cn/asset_class=stock/{symbol}.pkl'
     monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_ADJACENT_SPLIT_RECOVERY', True)
     c = dc._DataCache(path)
     c.ensure_loaded()
     for s in c.xian_duan_list:
@@ -102,3 +103,44 @@ def test_rolling_window_rejects_penetrated_parent_and_retains_suffix(replay_sour
     assert (xs[0].start_price, xs[0].end_price) == (8.29, 10.92) and xs[0].is_finished
     assert not any(_check_segment_extremes(s, cache.bi_list) for s in xs)
     xd._validate_xianduan_structure(xs, cache.bi_list)
+
+
+@pytest.mark.parametrize('cutoff', ['13:30', '14:00', '15:00'])
+def test_adjacent_penetrated_splits_on_rolling_window(replay_source, monkeypatch, cutoff):
+    path = replay_source('688306SH', '30min', f'2026-12-04 {cutoff}:00', start='2026-02-05 10:00:00')
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    before = [(xd.FakeXianDuanFirst, 35, 41, 8.29, 10.92), (xd.XianDuan, 42, 72, 10.92, 7.52),
+              (xd.XianDuan, 73, 77, 7.52, 11.58), (xd.XianDuan, 78, 82, 11.58, 7.54),
+              (xd.FakeXianDuanLast, 83, 87, 7.54, 9.58)]
+    after = [(xd.XianDuan, 73, 77, 7.52, 11.58), (xd.XianDuan, 78, 82, 11.58, 7.54),
+             (xd.XianDuan, 83, 85, 7.54, 9.63), (xd.FakeXianDuanLast, 86, 90, 9.63, 8.62)]
+    for enabled in (False, True):
+        monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_ADJACENT_SPLIT_RECOVERY', enabled)
+        cache = dc._DataCache(path)
+        if cutoff != '13:30' and not enabled:
+            with pytest.raises(ValueError, match='No confirmed partition around internal segment 2026-04-07'):
+                cache.ensure_loaded()
+            continue
+        segments = cache.xian_duan_list
+        assert [(type(s), s.start_bi_idx, s.end_bi_idx, s.start_price, s.end_price) for s in segments] == (
+            before if cutoff == '13:30' else after
+        )
+        xd._validate_xianduan_structure(segments, cache.bi_list)
+        if cutoff != '13:30':
+            assert all(s.is_finished for s in segments[:-1])
+
+
+@pytest.mark.parametrize('missing_parent', [(17, 41), (42, 82)])
+def test_adjacent_recovery_requires_both_original_splits(replay_source, monkeypatch, missing_parent):
+    path = replay_source('688306SH', '30min', '2026-12-04 14:00:00', start='2026-02-05 10:00:00')
+    finalize = dc.finalize_segment_roles
+
+    def without_one_parent(segments, features, bis, parents, **kwargs):
+        assert missing_parent in parents
+        return finalize(segments, features, bis, {k: v for k, v in parents.items() if k != missing_parent}, **kwargs)
+
+    monkeypatch.setattr(dc, 'finalize_segment_roles', without_one_parent)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_STRICT_FAKE_ROLES', True)
+    monkeypatch.setattr(dc.settings, 'ENABLE_XIANDUAN_ADJACENT_SPLIT_RECOVERY', True)
+    with pytest.raises(ValueError, match='No confirmed partition'):
+        dc._DataCache(path).ensure_loaded()

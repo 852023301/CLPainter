@@ -107,6 +107,7 @@ def prepend_missing_first(
 def finalize_segment_roles(
     segments: list[XianDuanBase], features: list[TeZhengXuLie], bis: list[BiBase],
     split_parents: dict[tuple[int, int], XianDuan] | None = None,
+    *, recover_adjacent_splits: bool = False,
 ) -> list[XianDuanBase]:
     """Preserve unrelated ranges. Confirm or re-partition an interior proposal; never omit a middle span."""
     n = len(segments)
@@ -203,6 +204,56 @@ def finalize_segment_roles(
                     break
         return routes.get(stop)
 
+    def current_parent(start: int, end: int, parent: XianDuan) -> XianDuan | None:
+        left, right = by_pen.get(start), by_pen.get(end + 1)
+        if not isinstance(parent, XianDuan) or left is None or right is None or left.type == right.type:
+            return None
+        original = XianDuan.from_tzxl(left, right, bis)
+        return original if original.is_finished and _geometry(original) == _geometry(parent) else None
+
+    def can_restart_at_confirmed_suffix(i: int, j: int) -> bool:
+        """Last resort: a series of penetrated splits has an unjoinable but proven suffix."""
+        if not split_parents or j >= hi or not isinstance(fixed[j], XianDuan):
+            return False
+        anchor = fixed[j].start_bi_idx
+        turn = by_pen.get(anchor)
+        if turn is None or not anchor:
+            return False
+        # If the confirming pen breaks even the most extreme possible start, NO
+        # incoming First or real can end here. Never trim just because one route failed.
+        overshoot = turn.right_bi.end_price
+        breaks_all_starts = (overshoot < min(b.low_price for b in bis[:anchor]) if turn.is_top()
+                             else overshoot > max(b.high_price for b in bis[:anchor]))
+        if not breaks_all_starts:
+            return False
+
+        # Follow actual split boundaries, not adjacent None slots or cached labels.
+        # The last parent must straddle j, and all its remaining children must
+        # reconnect as exact reals to the next real outside the repair.
+        pos, count = i, 0
+        while pos < j:
+            start = segments[pos].start_bi_idx
+            parents = [(end, p) for (begin, end), p in split_parents.items() if begin == start]
+            if len(parents) != 1 or not isinstance(segments[pos], XianDuan):
+                return False
+            end, parent = parents[0]
+            original = current_parent(start, end, parent)
+            if (original is None or segments[pos].end_bi_idx >= end
+                    or not any(v.code == "penetrates_start" for v in invariants.check([original]))):
+                return False
+            pos += 1
+            while pos < hi and segments[pos].start_bi_idx <= end:
+                if (not isinstance(segments[pos], FakeXianDuanLast)
+                        or segments[pos].start_bi_idx != segments[pos - 1].end_bi_idx + 1):
+                    return False
+                pos += 1
+            if pos == hi or segments[pos - 1].end_bi_idx != end or segments[pos].start_bi_idx != end + 1:
+                return False
+            count += 1
+        return count >= 2 and j < pos and all(
+            isinstance(s, XianDuan) and exact(s) is not None for s in fixed[j:pos + 1]
+        )
+
     i = lo
     while i < hi:
         if fixed[i] is not None:
@@ -258,13 +309,10 @@ def finalize_segment_roles(
             for (start, end), parent in split_parents.items():
                 a = next((k for k in range(lo, i + 1) if segments[k].start_bi_idx == start), None)
                 b = next((k + 1 for k in range(j - 1, hi) if segments[k].end_bi_idx == end), None)
-                if a is None or b is None or not isinstance(parent, XianDuan):
+                if a is None or b is None:
                     continue
-                left, right = by_pen.get(start), by_pen.get(end + 1)
-                if left is None or right is None or left.type == right.type:
-                    continue
-                original = XianDuan.from_tzxl(left, right, bis)
-                if not original.is_finished or _geometry(original) != _geometry(parent):
+                original = current_parent(start, end, parent)
+                if original is None:
                     continue
                 if any(v.code == "penetrates_start" for v in invariants.check([original])):
                     # An invalidated parent cannot anchor the prefix. Only rebase
@@ -283,6 +331,9 @@ def finalize_segment_roles(
                     replacement = [original]
                 break
         if replacement is None:
+            if recover_adjacent_splits and can_restart_at_confirmed_suffix(i, j):
+                lo = i = j  # Keep the entire confirmed suffix; never splice across the gap.
+                continue
             raise ValueError(f"No confirmed partition around internal segment {segments[i].start_time}")
         # Work on private lists; do not mutate inherited or fresh segment geometry.
         fixed[a:b] = replacement
