@@ -8,20 +8,12 @@ RUN echo > /etc/apt/sources.list.d/mariadb.list
 RUN echo > /etc/apt/sources.list.d/mssql-release.list
 RUN echo > /etc/apt/sources.list.d/pgdg.list
 
-RUN  apt-get update \
-&& apt-get install -y --allow-unauthenticated gnupg ca-certificates curl tar
-
-# 密钥管理
-RUN mkdir  -p /usr/share/keyrings
-RUN curl -fsSL https://download.docker.com/linux/debian/gpg | \
-    gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
-
-# 配置源
-RUN apt-get update &&  apt-get install -y lsb-release
-RUN echo "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] \
-    https://download.docker.com/linux/debian $(lsb_release -cs) stable" \
-    | tee /etc/apt/sources.list.d/docker.list \
-&& apt-get install -y --allow-unauthenticated ceph-common openssh-server rsync git gcc g++  openssl libssl-dev iputils-ping vim
+RUN apt-get update \
+    && apt-get install -y \
+        gnupg ca-certificates curl tar lsb-release \
+        ceph-common openssh-server rsync git gcc g++ \
+        openssl libssl-dev iputils-ping vim \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN  /bin/cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && echo 'Asia/Shanghai' >/etc/timezone \
 && echo root:airflow | chpasswd
