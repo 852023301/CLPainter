@@ -24,10 +24,12 @@ ALL_FLAGS = FLAGS + (
     "ENABLE_XIANDUAN_STRICT_FAKE_ROLES",
     "ENABLE_XIANDUAN_EQUAL_EXTREME_SEAMS",
     "ENABLE_XIANDUAN_PREFIX_FIRST",
+    "ENABLE_XIANDUAN_ADJACENT_SPLIT_RECOVERY",
 )
+EXPECTED_DEFAULTS = ACCEPTED + (True, True, True, True)
 
 
-def test_six_algorithm_defaults_match_the_shared_env(tmp_path, monkeypatch):
+def test_algorithm_defaults_match_the_shared_env(tmp_path, monkeypatch):
     from CLPainter.web.backend.app.toolbox import datacube
 
     for name in ALL_FLAGS:
@@ -36,16 +38,16 @@ def test_six_algorithm_defaults_match_the_shared_env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     config = runpy.run_path(str(BACKEND / "app/_config/settings.py"))["settings"]
     env = dotenv.dotenv_values(BACKEND.parents[1] / ".env", interpolate=False)
-    expected = ACCEPTED + (True, True, True)
+    expected = EXPECTED_DEFAULTS
     assert tuple(env[name] for name in ALL_FLAGS) == tuple(str(int(value)) for value in expected)
     assert tuple(getattr(config, name) for name in ALL_FLAGS) == expected
     assert tuple(datacube.settings.__class__.model_fields[name].default for name in ALL_FLAGS) == expected
 
 
-def test_process_can_override_all_six_shared_flags(monkeypatch):
+def test_process_can_override_shared_flags(monkeypatch):
     from CLPainter.web.backend.app._config.settings import Settings
 
-    expected = tuple(not v for v in ACCEPTED + (True, True, True))
+    expected = tuple(not v for v in EXPECTED_DEFAULTS)
     for name, value in zip(ALL_FLAGS, expected):
         monkeypatch.setenv(name, str(int(value)))
     cfg = Settings(_env_file=BACKEND.parents[1] / ".env")

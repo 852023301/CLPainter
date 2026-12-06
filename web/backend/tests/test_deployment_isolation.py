@@ -74,12 +74,13 @@ def test_environments_inherit_the_shared_image(environment):
 def test_algorithm_switches_are_shared(environment):
     from dotenv import dotenv_values
 
+    from CLPainter.web.backend.app._config.settings import Settings
+
     prefix = "ENABLE_XIANDUAN_"
     shared = dotenv_values(PROJECT_DIR / ".env", interpolate=False)
-    required = {prefix + name for name in (
-        "REPAIR_LOOP", "LOCAL_RESEGMENT", "LEGAL_SPLIT_SEARCH", "STRICT_FAKE_ROLES", "EQUAL_EXTREME_SEAMS", "PREFIX_FIRST",
-    )}
-    assert required <= {key for key, value in shared.items() if key.startswith(prefix) and value}
+    # New algorithm switches must be explicitly shared by both deployments.
+    required = {name for name in Settings.model_fields if name.startswith(prefix)}
+    assert required == {key for key, value in shared.items() if key.startswith(prefix) and value}
     env_file = f"deploy/env/{environment}.env"
     assert not any(key.startswith(prefix) for key in dotenv_values(PROJECT_DIR / env_file, interpolate=False))
     override = service(f"docker-compose.{environment}.yml")
